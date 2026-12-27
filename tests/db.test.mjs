@@ -96,6 +96,8 @@ test('per-shop pauses, robots rules, Woo prices and unranked arrivals',async()=>
  assert.ok(!paths.some(p=>p.includes('per_page')));
  await saveList(shop,best,arrivals);
  assert.equal((await q("SELECT rank FROM products WHERE id='curla.ma:wc-2'"))[0].rank,null);
+ await saveList(shop,[],best);
+ assert.equal((await q("SELECT rank FROM products WHERE id='curla.ma:wc-1'"))[0].rank,1);
  await assert.rejects(reader('other.ma',async()=>({status:429,retryAfter:7200})),e=>e.waitMs===7200000);
  await assert.rejects(reader('other.ma',fetcher),e=>e.waitMs>7100000);
  assert.equal((await collect(shop,fetcher,wait)).best.length,1);
@@ -126,5 +128,5 @@ test('two same-day runs preserve work and disclose changes, partial failures and
  assert.equal((await get('4')).stage,'rejected');
  assert.equal((await q("SELECT study_rev FROM products WHERE id='research:curl-kit'"))[0].study_rev,4);
  assert.ok(r.top.length&&r.top.length<=10&&r.top.every(x=>x.cap>0&&x.image&&x.reasons.length));
- assert.ok(!r.top.some(x=>x.id==='colourpop.com:4'));
+ assert.ok(!r.top.some(x=>['colourpop.com:3','colourpop.com:4'].includes(x.id)));
 });
