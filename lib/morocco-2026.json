@@ -1,0 +1,223 @@
+{
+  "asOf": "2026-12-27",
+  "currency": "MAD",
+  "description": "Public prices checked in 2026. Example model only. No supplier or carrier quote confirmed. Reverify before use.",
+  "routes": [
+    {
+      "city": "Casablanca",
+      "mooviaFromCasa": 19,
+      "mooviaTime": "24h",
+      "livoDestination": 20
+    },
+    {
+      "city": "Agadir",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 35
+    },
+    {
+      "city": "Béni Mellal",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 40
+    },
+    {
+      "city": "El Jadida",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 40
+    },
+    {
+      "city": "Essaouira",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "48h à 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Fès",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 35
+    },
+    {
+      "city": "Kénitra",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 40
+    },
+    {
+      "city": "Marrakech",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h",
+      "livoDestination": 35
+    },
+    {
+      "city": "Meknès",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 40
+    },
+    {
+      "city": "Rabat",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h",
+      "livoDestination": 35
+    },
+    {
+      "city": "Safi",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Tanger",
+      "mooviaFromCasa": 35,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 35
+    },
+    {
+      "city": "Nador",
+      "mooviaFromCasa": 39,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Ouarzazate",
+      "mooviaFromCasa": 39,
+      "mooviaTime": "48h à 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Oujda",
+      "mooviaFromCasa": 39,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Taza",
+      "mooviaFromCasa": 39,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Tétouan",
+      "mooviaFromCasa": 39,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 35
+    },
+    {
+      "city": "Tiznit",
+      "mooviaFromCasa": 39,
+      "mooviaTime": "24h à 48h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Al Hoceïma",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Boujdour",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Dakhla",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Errachidia",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "48h à 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Guelmim",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Smara",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": null
+    },
+    {
+      "city": "Tantan",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "plus de 72h",
+      "livoDestination": 45
+    },
+    {
+      "city": "Zagora",
+      "mooviaFromCasa": 45,
+      "mooviaTime": "48h à 72h",
+      "livoDestination": 45
+    }
+  ],
+  "ratesSources": {
+    "moovia": "https://www.moovia.ma/guides/tarifs-livraison-depuis-casablanca/",
+    "mooviaRefusal": "https://www.moovia.ma/guides/colis-refuse-retour-facturation/",
+    "livo": "https://livo.ma/tarif"
+  },
+  "parts": [
+    {
+      "sku": "tie-band-bonnet",
+      "unit": 28,
+      "min": 25,
+      "sample": 69,
+      "url": "https://alicasa.ma/product/satin-hair-bonnet-with-tie-band-black?lang=fr"
+    },
+    {
+      "sku": "curl-brush-pick",
+      "unit": 16.5,
+      "min": 43,
+      "sample": 59,
+      "url": "https://alicasa.ma/product/curl-defining-brush-with-pick?lang=fr"
+    }
+  ],
+  "comparisons": [
+    {
+      "variant": "set-5",
+      "item": 92.98,
+      "home": 18,
+      "url": "https://www.jumia.ma/generic-kit-de-coiffure-5-pieces-brosses-vaporisateur-bonnet-de-nuit-brosse-demelante-peignes-pour-tous-types-de-cheveux-ideal-pour-cheveux-boucles-normaux-67293123.html"
+    },
+    {
+      "variant": "set-10",
+      "item": 129.98,
+      "home": 18,
+      "url": "https://www.jumia.ma/generic-kit-de-coiffure-10-pieces-brosses-vaporisateur-bonnet-de-nuit-pince-a-cheveux-brosse-demelante-peignes-pour-tous-types-de-cheveux-ideal-pour-cheveux-boucles-normaux-67293129.html"
+    },
+    {
+      "variant": "branded-3",
+      "item": 389,
+      "home": null,
+      "url": "https://curla.ma/product/pack-boucles-nuit-curla-brosse-pince-bonnet/"
+    }
+  ],
+  "comparisonScope": "Casablanca-Anfa home delivery. Alternatives only. Seller groups and stock require rechecking. None certified for a paid pilot.",
+  "aliases": [
+    "bonnet satin réglable",
+    "بوني ساتان",
+    "bonnet kbir",
+    "brosse définition boucles",
+    "فرشاة الكيرلي"
+  ],
+  "assumptions": {
+    "price": 129,
+    "goods": 50,
+    "pack": 5,
+    "fail": 0,
+    "reserve": 4,
+    "admin": 2,
+    "ad": 18,
+    "rate": 70,
+    "del": 75
+  }
+}

@@ -1,0 +1,71 @@
+// Runs the real SQL on an in-memory Postgres.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL;
+process.env.PGLITE_DIR = 'memory://';
+const { q, setSetting } = await import('../lib/db.js');
+const { saveList, rescore, addProduct, nextStore, nextDetail, scanStore } = await import('../lib/scan.js');
+
+const store = { domain: 'colourpop.com' };
+const item = (sid, title) => ({ sid, title, type: '', url: `https://colourpop.com/products/${sid}`, image: 'https://c.com/i.jpg', price: 100, currency: 'MAD' });
+await setSetting('rates', { at: Date.now(), rates: { USD: 1, MAD: 10, EUR: 0.8 } });
+const get = async (id) => (await q('SELECT * FROM products WHERE id = $1', [`colourpop.com:${id}`]))[0];
+
+test('saves, ranks, converts currency and skips non-products', async () => {
+  assert.equal(await saveList(store, [item('1', 'Lip Oil'), item('x', 'Gift Card'), item('2', 'Blush Stick')]), 2);
+  const a = await get('1'), b = await get('2');
+  assert.deepEqual([a.rank, b.rank, a.price, a.kind], [1, 2, 10, 'lip oil']);
+});
+
+test('a second scan on the same day makes no fake trend; a new day does', async () => {
+  await saveList(store, [item('2', 'Blush Stick'), item('1', 'Lip Oil')]);
+  assert.equal((await get('2')).prev_rank, null);
+  await q("UPDATE products SET rank_day = rank_day - 1, rank = 5 WHERE id = 'colourpop.com:2'");
+  await saveList(store, [item('2', 'Blush Stick')]);
+  const p = await get('2');
+  assert.deepEqual([p.rank, p.prev_rank], [1, 5]);
+  assert.equal((await get('1')).rank, null, 'left the list');
+  assert.ok(await rescore() > 0);
+  assert.equal(await rescore(), 0, 'nothing changes twice');
+  assert.equal((await get('2')).tests.find((t) => t.id === 'momentum').status, 'pass');
+});
+
+test('user work survives a new scan', async () => {
+  await q("UPDATE products SET stage='testing', cost=2, notes='hi' WHERE id='colourpop.com:2'");
+  await saveList(store, [item('2', 'Blush Stick')]);
+  const p = await get('2'); assert.deepEqual([p.stage, p.cost, p.notes], ['testing', 2, 'hi']);
+});
+
+test('adding by hand', async () => {
+  const id = await addProduct({ title: 'Satin bonnet', price: '8', currency: 'EUR', url: 'https://a.com/x', images: ['javascript:1', 'https://a.com/i.png'] });
+  const [p] = await q('SELECT * FROM products WHERE id=$1', [id]);
+  assert.deepEqual([p.price, p.images, p.stage], [10, ['https://a.com/i.png'], 'shortlist']);
+  await assert.rejects(addProduct({ title: 'again', url: 'https://a.com/x' }), /already saved/);
+  await assert.rejects(addProduct({ title: '' }));
+  await assert.rejects(addProduct({ title: 'x', price: 1, currency: 'ZZZ' }));
+});
+
+test('queue: skips recent stores, honours the pause', async () => {
+  const s = await nextStore(); assert.ok(s);
+  await q('UPDATE stores SET last_try_at = now(), last_status = $1', ['ok']);
+  assert.equal(await nextStore(), null);
+  assert.ok((await nextDetail()).left >= 1);
+  await setSetting('cooldown_until', Date.now() + 5000);
+  assert.equal((await scanStore('colourpop.com')).status, 'waiting');
+});
+
+test('Morocco migration preserves edits, loads each listing once and detects simultaneous changes',async()=>{
+ const {prepare,saveStudy,brief}=await import('../lib/workspace.js');
+ const {freshStudy}=await import('../lib/market.js');
+ const id='research:curl-kit';
+ await prepare();await prepare();
+ assert.equal((await q("SELECT count(*)::int n FROM products WHERE store LIKE '%.ma'"))[0].n,82);
+ assert.equal((await get('2')).notes,'hi');
+ const study=freshStudy({id});
+ const saved=await saveStudy({id,study,revision:0});
+ assert.equal(saved.study_rev,1);
+ assert.equal(saved.stage,'shortlist');
+ assert.deepEqual(saved.study,study);
+ await assert.rejects(saveStudy({id,study,revision:0}),e=>e.status===409);
+ assert.equal((await brief())[0].city,'Casablanca');
+});
