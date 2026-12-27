@@ -17,3 +17,15 @@ Top 10 today uses recent evidence, gives local prices priority and can show fewe
 ## Online status
 
 The existing Vercel cron schedule is 06:00 UTC. The server can keep working after the page closes, subject to the host time limit. A timed-out job is marked interrupted after five minutes. Check hosting terms for commercial use before deploying. This branch does not move any database or create a hosting account.
+
+## Move an existing local database to Neon Free
+
+Use a fresh, empty Neon Free database. Do this before starting the app with cloud settings. Never send a connection string or password in chat. Do not use a paid plan.
+
+1. Close Winner Finder. Keep the existing .data/db folder in place. Use Node.js 24 with the project dependencies installed.
+2. Save the Neon connection string as DATABASE_URL and your private app password as APP_PASSWORD in the ignored .env.local file on your computer. Keep the file out of Git and screenshots. Use the direct Neon endpoint.
+3. Run `node --env-file=.env.local transfer.mjs --offline` from this folder. The command makes a verified local backup, opens a separate working copy and imports into an empty public schema in one transaction. It checks row counts before commit. Login failures are excluded. Keep the private .data folder safe, including the backup and working copy.
+4. Only after the counts are confirmed, start Winner Finder. Check your notes, studies and shortlist. Never retry into a populated database. If a connection drops during commit, inspect the destination first.
+5. To return to the original local data, close the server and remove the database setting from the local environment. Changes made online are separate and do not sync back.
+
+Cloud storage does not host the website. The Windows launcher still needs to run for daily updates.
