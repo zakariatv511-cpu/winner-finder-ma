@@ -1,3 +1,5 @@
+import {after} from 'next/server';
+import {begin,execute,progress,picks} from '../../../lib/refresh.js';
 import { prepare,saveStudy,brief } from '../../../lib/workspace.js';
 import { searchKinds,asOf,assess } from '../../../lib/market.js';
 import { q, setSetting } from '../../../lib/db.js';
@@ -9,7 +11,7 @@ import { CATEGORIES } from '../../../lib/catalog.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const { fail } = S;
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
@@ -36,6 +38,9 @@ const settingsFor = (v) => {
 const withMath = (p, s) => ({ ...p, checkPrices:p.stage==='winner'&&(!p.study||assess(p.id,p.study).status!=='VALIDATED_FOR_ROUTE'), economics: economics(p, s), verdict: adVerdict(p, s) });
 
 const ROUTES = {
+  'POST refresh':()=>launch('manual'),
+  'GET progress':()=>progress(),
+  'GET today':()=>picks(),
   'PUT study':(_,b)=>saveStudy(b),
   'GET brief':()=>brief(),
   'GET alternatives':async(req)=>{
@@ -186,18 +191,15 @@ const ROUTES = {
   },
 };
 
-async function cron() {
-  await prepare();
-  const end = Date.now() + 38000, log = [];
-  while (Date.now() < end) {
-    const s = await S.nextStore();
-    if (!s) break;
-    const r = await S.scanStore(s.domain);
-    log.push(`${s.name}: ${r.status}`);
-    if (r.status === 'waiting') break;
-    await new Promise((x) => setTimeout(x, 2500));
-  }
-  return { log };
+async function launch(trigger){
+ const batch=await begin(trigger);
+ if(!batch)return progress();
+ after(async()=>{await execute(batch)});
+ return batch.job;
+}
+async function cron(){
+ await prepare();
+ return launch('cron');
 }
 
 async function handle(req, { params }) {

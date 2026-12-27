@@ -24,7 +24,7 @@ export default function App() {
   const [scan, setScan] = useState(null);
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState(null);
-  const stop = useRef(false), running = useRef(false), timer = useRef();
+  const timer = useRef();
 
   const say = useCallback((text, bad = false) => { clearTimeout(timer.current); setToast({ text, bad }); timer.current = setTimeout(() => setToast(null), 4500); }, []);
   const load = useCallback(async () => {
@@ -50,39 +50,34 @@ export default function App() {
 
   const go = (t) => { setTab(t); history.replaceState(null, '', `#${t}`); window.scrollTo(0, 0); };
 
-  // Runs small steps one after another: read stores, then complete the best products, then check searches.
-  const startScan = useCallback(async () => {
-    if (running.current) return;
-    running.current = true; stop.current = false;
-    let found = 0, stores = 0, changed = 0;
-    const wait = async (ms, text) => { const end = Date.now() + ms; while (Date.now() < end && !stop.current) { setScan({ text: `${text} ${Math.ceil((end - Date.now()) / 1000)} s`, found, stores }); await sleep(500); } };
-    try {
-      setScan({ text: 'Opening the first store', found, stores });
-      while (!stop.current) {
-        const r = await api('scan', { method: 'POST', body: {} });
-        if (r.status === 'done') break;
-        if (r.status === 'waiting') { await wait(r.waitMs, 'A store asked us to slow down. Continuing in'); continue; }
-        stores++; found += r.found || 0;
-        setScan({ text: r.status === 'ok' ? `${r.store}: ${r.found} listings saved` : `${r.store}: skipped`, found, stores });
-        refresh(); await sleep(2500);
-      }
-      while (!stop.current) {
-        const r = await api('detail', { method: 'POST', body: {} });
-        if (r.status === 'done') break;
-        if (r.status === 'waiting') { await wait(r.waitMs, 'A store asked us to slow down. Continuing in'); continue; }
-        setScan({ text: r.title ? `Getting photos and weight: ${r.left} left` : 'Checking what people search for', found, stores });
-        if (++changed % 8 === 0) refresh();
-        await sleep(1500);
-      }
-      say(stop.current ? 'Scan paused. Your products are saved.' : stores ? `Scan finished: ${found} listings from ${stores} stores.` : 'Everything is up to date. Stores can be read again after 20 hours.');
-    } catch (e) { say(e.message, true); }
-    finally { running.current = false; setScan(null); refresh(); }
-  }, [refresh, say]);
+  const startScan = useCallback(async()=>{
+    setScan({running:true,results:[],total:0,found:0});
+    try{setScan(await api('refresh',{method:'POST',body:{}}));}
+    catch(e){say(e.message,true);setScan(null)}
+  },[say]);
+  useEffect(()=>{
+    if(auth!=='ok')return;
+    let live=true, timer;
+    async function poll(){
+      try{
+        const current=await api('progress');
+        if(!live)return;
+        if(current?.running)setScan(current);
+        else if(scan){
+          setScan(null);refresh();
+          say(current?.error||'Refresh complete · '+(current?.found||0)+' listings',!!current?.error);
+        }
+      }catch(e){if(live)say(e.message,true)}
+      if(live)timer=setTimeout(poll,scan?2500:30000);
+    }
+    timer=setTimeout(poll,scan?1800:0);
+    return()=>{live=false;clearTimeout(timer)};
+  },[auth,!!scan,refresh,say]);
 
   const value = useMemo(() => {
     const cur = status?.settings.currency || 'USD', rate = status?.rates?.[cur] || 1;
     return {
-      status, version, refresh, say, scan, startScan, stopScan: () => { stop.current = true; }, open: setOpenId, lab:(id)=>{setOpenId(null);setStudy(id)}, add: setAdding, go, cur,
+      status, version, refresh, say, scan, startScan, open: setOpenId, lab:(id)=>{setOpenId(null);setStudy(id)}, add: setAdding, go, cur,
       money: (n) => (n == null ? '–' : new Intl.NumberFormat('en', { style: 'currency', currency: cur, maximumFractionDigits: Math.abs(n * rate) >= 100 ? 0 : 2 }).format(n * rate)),
       toCur: (n) => (n == null ? '' : String(Math.round(n * rate * 100) / 100)), toUsd: (s) => (s === '' ? null : Number(s) / rate),
     };
@@ -97,10 +92,10 @@ export default function App() {
         <nav aria-label="Main">{TABS.map(([id, name, Icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon size={17} />{name}</button>)}</nav>
         <div className="top-actions">
           <button className="btn quiet" onClick={() => setAdding({})} aria-label="Add product"><Plus size={17}/><span>Add product</span></button>
-          {!scan && <button className="btn" onClick={startScan}><ScanLine size={17}/>Scan stores</button>}
+          {!scan && <button className="btn" onClick={startScan}><ScanLine size={17}/>Refresh</button>}
         </div>
       </header>
-      {scan && <div className="scanbar" role="status"><span className="pulse" aria-hidden="true" /><p><b>{scan.text}</b><span>{scan.stores > 0 && `${scan.found} products from ${scan.stores} stores in this scan. `}Keep this page open.</span></p><button className="btn quiet small" onClick={value.stopScan}>Pause</button></div>}
+      {scan && <div className="scanbar" role="status"><span className="pulse" aria-hidden="true" /><p><b>Refreshing · {scan.results.length} / {scan.total} stores</b><span>{scan.found} listings · You can close this page.</span></p></div>}
       <main className="page">
         {tab === 'discover' && <Discover />}{tab==='lab' && <Desk/>}{tab === 'pipeline' && <Pipeline />}{tab === 'stores' && <Stores />}{tab === 'settings' && <Settings />}
       </main>
