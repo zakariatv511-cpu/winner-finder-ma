@@ -76,3 +76,27 @@ test('Morocco migration preserves edits, loads each listing once and detects sim
  await assert.rejects(saveStudy({id,study,revision:0}),e=>e.status===409);
  assert.equal((await brief())[0].city,'Casablanca');
 });
+
+test('per-shop pauses, robots rules, Woo prices and unranked arrivals',async()=>{
+ const {collect,reader}=await import('../lib/sources.js');
+ await setSetting('cooldown_until',0);
+ const paths=[];
+ const shop={domain:'curla.ma',handle:'woo'};
+ const fetcher=async url=>{
+   paths.push(url);
+   if(url.endsWith('robots.txt'))return {ok:true,text:'User-agent: *\nDisallow: /*per_page'};
+   const id=url.includes('popularity')?1:2;
+   return {ok:true,text:JSON.stringify([{id,name:'Brosse cheveux '+id,permalink:'https://curla.ma/'+id,prices:{price:'14950',currency_code:'MAD',currency_minor_unit:2}}])};
+ };
+ const wait=async()=>{};
+ const read=await reader(shop.domain,fetcher,wait);
+ assert.equal(await read('/products?per_page=50'),null);
+ const {best,arrivals}=await collect(shop,fetcher,wait);
+ assert.equal(best[0].price,149.5);assert.equal(arrivals.length,1);
+ assert.ok(!paths.some(p=>p.includes('per_page')));
+ await saveList(shop,best,arrivals);
+ assert.equal((await q("SELECT rank FROM products WHERE id='curla.ma:wc-2'"))[0].rank,null);
+ await assert.rejects(reader('other.ma',async()=>({status:429,retryAfter:7200})),e=>e.waitMs===7200000);
+ await assert.rejects(reader('other.ma',fetcher),e=>e.waitMs>7100000);
+ assert.equal((await collect(shop,fetcher,wait)).best.length,1);
+});
