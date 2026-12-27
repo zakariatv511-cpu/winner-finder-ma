@@ -121,7 +121,7 @@ function Gate({ mode, error, retry }) {
     <main className="gate"><div className="gate-box">
       <h1>Winner Finder</h1>
       {mode === 'login' && <form onSubmit={submit}><label className="field"><span>Password</span><input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} /></label>{msg && <p className="err" role="alert">{msg}</p>}<button className="btn wide" disabled={busy || !pw}>{busy ? 'Opening…' : 'Open my products'}</button></form>}
-      {mode === 'setup' && <p>Almost ready. In Vercel, open Settings, then Environment Variables, and add <code>APP_PASSWORD</code>. Then redeploy.</p>}
+      {mode === 'setup' && <p>Almost ready. Set the private environment variable <code>APP_PASSWORD</code>. Then restart Winner Finder.</p>}
       {mode === 'error' && <><p className="err" role="alert">{error}</p><button className="btn" onClick={retry}>Try again</button></>}
     </div></main>
   );

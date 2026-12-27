@@ -1,3 +1,4 @@
+import {cloud} from '../../../lib/hosting.js';
 import {after} from 'next/server';
 import {begin,execute,progress,picks} from '../../../lib/refresh.js';
 import { prepare,saveStudy,brief } from '../../../lib/workspace.js';
@@ -58,7 +59,7 @@ const ROUTES = {
     count(*) FILTER(WHERE prev_rank>rank)::int AS rising, count(*) FILTER(WHERE study IS NOT NULL AND stage<>'rejected')::int AS studied, count(*) FILTER (WHERE stage='winner')::int AS winners FROM products`);
     const stages = Object.fromEntries((await q('SELECT stage, count(*)::int AS n FROM products GROUP BY stage')).map((r) => [r.stage, r.n]));
     const [st] = await q('SELECT count(*) FILTER (WHERE last_scan_at IS NOT NULL)::int AS scanned, count(*)::int AS total, max(last_scan_at) AS last FROM stores WHERE enabled');
-    return { ...c, today:asOf(), stages, stores: st, settings: await S.loadSettings(), rates: await S.rates(), categories: CATEGORIES, manualChecks: MANUAL_CHECKS, cloud: Boolean(process.env.VERCEL) };
+    return { ...c, today:asOf(), stages, stores: st, settings: await S.loadSettings(), rates: await S.rates(), categories: CATEGORIES, manualChecks: MANUAL_CHECKS, cloud: cloud() };
   },
   'GET products': async (req) => {
     const u = new URL(req.url).searchParams, where = [], args = [];
@@ -216,7 +217,7 @@ async function handle(req, { params }) {
     if (key === 'POST login') { const r = await login(body.password); return r.cookie ? json({ ok: true }, 200, { 'set-cookie': r.cookie }) : json({ error: r.error }, r.status); }
     if (key === 'POST logout') return json({ ok: true }, 200, { 'set-cookie': logoutCookie });
     const auth = authState(req);
-    if (auth !== 'ok') return json({ error: auth === 'setup' ? 'Add APP_PASSWORD in Vercel, then redeploy.' : 'Please sign in.', auth }, auth === 'setup' ? 503 : 401);
+    if (auth !== 'ok') return json({ error: auth === 'setup' ? 'Set APP_PASSWORD and restart Winner Finder.' : 'Please sign in.', auth }, auth === 'setup' ? 503 : 401);
     const fn = ROUTES[key];
     if (!fn) return json({ error: 'Not found.' }, 404);
     await prepare();
