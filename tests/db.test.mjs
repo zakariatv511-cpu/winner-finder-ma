@@ -100,3 +100,31 @@ test('per-shop pauses, robots rules, Woo prices and unranked arrivals',async()=>
  await assert.rejects(reader('other.ma',fetcher),e=>e.waitMs>7100000);
  assert.equal((await collect(shop,fetcher,wait)).best.length,1);
 });
+test('two same-day runs preserve work and disclose changes, partial failures and skipped stores',async()=>{
+ const {begin,execute,progress,picks}=await import('../lib/refresh.js');
+ const first=await begin();assert.ok(first);
+ assert.equal(await begin(),null);
+ let calls=0;
+ const mock=async domain=>{
+  if(domain!=='colourpop.com')return {domain,status:'waiting',waitMs:90000};
+  calls++;
+  const ids=calls===1?['1','2','3','4']:['2','1','5','4'];
+  const found=await saveList(store,ids.map(i=>({...item(i,'Hair brush '+i),price:249})));
+  return {status:'ok',domain,ranked:true,found};
+ };
+ await execute(first,mock);
+ const draft={notes:'Keep me',stage:'shortlist'};
+ await q("UPDATE products SET notes=$1,stage=$2 WHERE id='colourpop.com:2'",Object.values(draft));
+ await q("UPDATE products SET stage='rejected' WHERE id='colourpop.com:4'");
+ const second=await begin('cron');
+ await execute(second,mock);
+ const r=await picks();
+ assert.equal(calls,2);assert.equal((await progress()).running,false);
+ assert.equal(r.job.results.length,r.job.total);assert.equal(r.job.trigger,'cron');
+ assert.deepEqual(r.changes.map(x=>x.change).sort(),['falling','gone','new','rising']);
+ assert.equal((await get('2')).notes,draft.notes);assert.equal((await get('2')).stage,draft.stage);
+ assert.equal((await get('4')).stage,'rejected');
+ assert.equal((await q("SELECT study_rev FROM products WHERE id='research:curl-kit'"))[0].study_rev,4);
+ assert.ok(r.top.length&&r.top.length<=10&&r.top.every(x=>x.cap>0&&x.image&&x.reasons.length));
+ assert.ok(!r.top.some(x=>x.id==='colourpop.com:4'));
+});
