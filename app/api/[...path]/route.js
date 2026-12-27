@@ -227,7 +227,7 @@ async function handle(req, { params }) {
     return out instanceof Response ? out : json(out);
   } catch (e) {
     if (e.status) return json({ error: e.message, code: e.code, id: e.id }, e.status);
-    console.error(key, e);
+    console.error('Winner Finder request failed', req.method, e instanceof TypeError ? 'TypeError' : 'ServerError');
     return json({ error: 'Something went wrong. Try again.' }, 500);
   }
 }

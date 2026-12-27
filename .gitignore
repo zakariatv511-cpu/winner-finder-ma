@@ -10,3 +10,5 @@ next-env.d.ts
 *.log
 *.zip
 .claude
+
+.netlify
