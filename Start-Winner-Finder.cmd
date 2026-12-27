@@ -10,11 +10,11 @@ if not exist "node_modules\.bin\next.cmd" (
   call npm ci --no-audit --no-fund
   if errorlevel 1 goto :failed
 )
-echo Starting Winner Finder on http://localhost:3147
+echo Starting Winner Finder on http://127.0.0.1:3147
 echo Keep this window open. Press Ctrl+C to stop.
 set NEXT_TELEMETRY_DISABLED=1
 start "" /b node open-local.mjs
-call npm run dev -- --port 3147
+node local-run.mjs
 if errorlevel 1 goto :failed
 exit /b 0
 :missing

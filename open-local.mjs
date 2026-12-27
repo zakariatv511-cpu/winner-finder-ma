@@ -2,7 +2,7 @@
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 if(process.platform==='win32'){
-  const url='http://localhost:3147';
+  const url='http://127.0.0.1:3147';
   for(let i=0;i<45;i++){
     await delay(1000);
     try{
