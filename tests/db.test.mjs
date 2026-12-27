@@ -130,3 +130,18 @@ test('two same-day runs preserve work and disclose changes, partial failures and
  assert.ok(r.top.length&&r.top.length<=10&&r.top.every(x=>x.cap>0&&x.image&&x.reasons.length));
  assert.ok(!r.top.some(x=>['colourpop.com:3','colourpop.com:4'].includes(x.id)));
 });
+test('follow two new Moroccan shopping links once without visiting Jumia or disabled shops',async()=>{
+ const {linkedShops}=await import('../lib/sources.js');
+ const {begin,execute}=await import('../lib/refresh.js');
+ const links=linkedShops(['curla.ma','jumia.ma','example.com','off.ma','a.ma','b.ma','c.ma'].map(h=>'<a href="https://'+h+'/products/x">').join(''),'www.curla.ma');
+ assert.deepEqual(links,['off.ma','a.ma','b.ma','c.ma']);
+ await q("INSERT INTO stores(domain,name,enabled) VALUES ('www.off.ma','Off',false)");
+ const seen=[];
+ const job=await execute(await begin(),async domain=>{
+  seen.push(domain);
+  return {domain,status:'ok',links:domain==='curla.ma'?links:['c.ma'].filter(()=>domain==='a.ma')};
+ });
+ assert.deepEqual(job.discovered,['a.ma','b.ma']);
+ assert.equal(seen.length,job.total);
+ assert.ok(!seen.includes('off.ma')&&!seen.includes('c.ma'));
+});

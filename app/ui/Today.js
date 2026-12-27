@@ -20,6 +20,7 @@ export default function Today(){
    <h2>Top 10 today</h2>
    <p>Moroccan prices first, then evidence score. Supplier limits use your profit goal before ads. These are ideas to check, not proven sales.</p>
    <p>{job?.finished?'Last refresh attempt · '+new Date(job.finished).toLocaleString()+' · '+(job.success??0)+' of '+job.total+' shops read':job?.running?'Refreshing…':'Saved examples · Refresh to check current prices'}</p>
+   {!!job?.discovered?.length&&<p>New shops checked · {job.discovered.join(', ')}</p>}
    {job?.error&&<p role="alert">{job.error}</p>}
    {!!problems.length&&<details><summary>{problems.length} shops with skipped pages or errors</summary>
      {problems.map(r=><p key={r.domain}>{r.domain} · {r.waitMs?'Requested a break until '+new Date((r.at||job.started)+r.waitMs).toLocaleString():r.status==='ok'?r.issues.join(' · '):r.status}</p>)}</details>}
