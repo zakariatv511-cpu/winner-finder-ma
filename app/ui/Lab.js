@@ -16,7 +16,7 @@ const Select=({label,value,values,onChange})=><label>{label}<select value={value
 function Field({label,value,change,type='number',whole=false,max,placeholder}) {
  const numeric=type==='number';
  return <label>{label}<input type={type} value={value??''} maxLength={type==='url'?2000:160}
-   min={numeric?0:type==='date'?'2026-01-01':undefined} max={max} step={numeric?(whole?1:'.01'):undefined}
+   min={numeric?0:undefined} max={max} step={numeric?(whole?1:'.01'):undefined}
    placeholder={placeholder|| (numeric?'Unknown':'')} onChange={e=>change(numeric?fieldNumber(e.target.value):e.target.value)}/></label>;
 }
 const Tick=({label,value,change})=><label className="check"><input type="checkbox" checked={!!value} onChange={e=>change(e.target.checked)}/>{label}</label>;

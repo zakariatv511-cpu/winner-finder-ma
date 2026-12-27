@@ -69,7 +69,7 @@ test('foreign, stale, future, impossible date, unreviewed and unmatched offers a
     {url:'javascript:void(0)'},{sellerGroup:''},{inStock:null}]
   for (const invalid of excluded)
     assert.equal(marketEvidence([{...listing,...invalid}],scope).independent,0)
-  assert.throws(()=>marketEvidence([],{...scope,asOf:'2025-12-27'}))
+  assert.throws(()=>marketEvidence([],{...scope,asOf:'2027-02-29'}))
 })
 test('cheaper alternatives stay distinct from exact offers',()=>{
   const m=marketEvidence([listing,{...listings[1],variant:'5pcs',item:92.98}],scope)
@@ -124,10 +124,10 @@ test('50 distinct ad IDs count as one advertiser and 50 ad records',()=>{
   const a=adSignals([...ads,...ads],scope)
   assert.equal(a.sellers,1);assert.equal(a.recentlyObserved,50);assert.equal(a.seenAcross30Days,0)
 })
-test('30-day observation span excludes old dates, inactivity and stale sightings',()=>{
+test('30-day observation span allows previous years but excludes invalid dates, inactivity and stale sightings',()=>{
   const first={...ad,date:'2026-11-27'}
   assert.equal(adSignals([ad,first],scope).seenAcross30Days,1)
-  assert.equal(adSignals([ad,{...first,date:'2025-11-27'}],scope).seenAcross30Days,0)
+  assert.equal(adSignals([ad,{...first,date:'2025-11-27'}],scope).seenAcross30Days,1)
   assert.equal(adSignals([first],scope).sellers,0)
   assert.equal(adSignals([first,{...ad,active:false}],scope).sellers,0)
   assert.equal(adSignals([ad,{...first,network:'tiktok'}],scope).seenAcross30Days,0)

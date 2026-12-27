@@ -15,7 +15,7 @@ test('published example and city changes',()=>{
  s.city='Smara';s.carrier='livo';
  assert.equal(shippingFor(s),null);
  assert.equal(assess(id,s,date).status,'HOLD');
- assert.equal(assess(id,s,'2027-01-10').status,'EXPIRED');
+ assert.equal(assess(id,s,'2027-01-10').status,'HOLD');
 });
 test('unknown evidence gets zero points and no cost is guessed',()=>{
  const p={id:'A',price_mad:29,title:'Bague',images:[]};
@@ -66,4 +66,10 @@ test('seller aliases sharing a single listing do not create independent evidence
  const s=example();
  s.listings=['shop','alias'].map((sellerGroup,i)=>({sellerGroup,city:s.city,url:'https://store.example/product?utm_source='+i,date,inStock:true,reviewed:true,item:109,home:18}));
  assert.equal(assess(id,s,date).evidence.independent,1);
+});
+test('New Year keeps recent prices and rejects impossible dates',()=>{
+ const s=example();s.checks.supplierDate='2027-01-01';
+ s.listings=[{city:s.city,date:'2026-12-30',sellerGroup:'A',url:'https://example.org',inStock:true,reviewed:true,item:99,home:15}];
+ assert.equal(assess(id,validateStudy(s),'2027-01-02').evidence.independent,1);
+ s.checks.supplierDate='2027-02-29';assert.throws(()=>validateStudy(s));
 });

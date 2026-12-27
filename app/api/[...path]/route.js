@@ -45,7 +45,7 @@ const ROUTES = {
       FROM products c JOIN products p ON (c.kind=p.kind OR (p.id='research:curl-kit' AND c.kind='hair brush'))
       WHERE p.id=$1 AND c.id<>p.id AND c.store IS NOT NULL AND c.store IS DISTINCT FROM p.store
        AND c.price_mad>0 AND c.url LIKE 'https://%' AND c.last_seen>=now()-interval '7 days'
-       AND c.last_seen>='2026-01-01' AND c.last_seen<'2027-01-01' AND c.rank IS NOT NULL
+       AND c.last_seen<=now() AND c.rank IS NOT NULL
       ORDER BY c.store,c.price_mad,c.id LIMIT 8`,[id]);
   },
   'GET status': async () => {
