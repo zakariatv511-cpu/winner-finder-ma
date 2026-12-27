@@ -63,6 +63,7 @@ export default function Product({ id, close }) {
           <h2>{p.title}</h2>
           <p className="price">{cur==='MAD'&&p.price_mad!=null?mad(p.price_mad):money(p.price)}</p>
           <div className={`big-score ${level(p.score)}`}><b>{p.score}</b><span>out of 100<br /><small>{p.confidence < 50 ? 'Few facts yet, so treat this as a guess' : p.confidence < 75 ? 'Based on most of the facts' : 'Based on nearly all the facts'}</small></span></div>
+          {p.checkPrices&&<b>Check prices again</b>}
           <button className="btn wide" style={{marginBottom:12}} onClick={()=>lab(id)}>Analyse in Morocco Lab →</button><label className="field"><span>Stage</span><select value={p.stage} onChange={(x) => save({ stage: x.target.value }, 'Stage saved.')}>{STAGES.map((s) => <option disabled={s.id==='winner'} key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           {safe && <a className="link" href={safe} target="_blank" rel="noreferrer">{id==='research:curl-kit'?'See brush supplier':'See it in the store'}</a>}
         </div>

@@ -104,11 +104,11 @@ export function Lab({id,close}){
  const change=(k,v)=>set({[k]:v});
  const put=(name,k,v)=>change(name,{...s[name],[k]:v});
  const result=assess(id,s,today),f=result.forecast;
- const save=async()=>{
+ const save=async(markWinner=false)=>{
   lock(true);err('');
   try{
-   const r=await api('study',{method:'PUT',body:{id,revision:p.study_rev,study:s}});
-   setP({...p,...r});edit(false);refresh();say('Study saved · '+statuses[r.result.status]);
+   const r=await api('study',{method:'PUT',body:{id,revision:p.study_rev,study:s,markWinner}});
+   setP({...p,...r});edit(false);refresh();say('Study saved · '+r.stage+' · '+statuses[r.result.status]);
   }catch(e){err(e.message)} finally{lock(false)}
  };
  const download=()=>{
@@ -126,10 +126,12 @@ export function Lab({id,close}){
    {tab!==3&&<button className="outline next" onClick={()=>select(tab+1)}>{tabs[tab+1]} <ArrowRight size={14}/></button>}
   </fieldset>
   <div className="saveBar">
+   {p.stage!=='winner'&&result.status==='VALIDATED_FOR_ROUTE'&&<button className="btn" disabled={busy} onClick={()=>save(true)}>Save and mark winner</button>}
+   {p.stage==='winner'&&result.status!=='VALIDATED_FOR_ROUTE'&&<b>Check prices again</b>}
    {error&&<p className="err" role="alert">{error}</p>}
    <div className="row"><button className="outline" onClick={download}><Download size={15}/> Export</button>
     <span className="muted small">{dirty?'Unsaved changes':p.study?'Saved':'Draft'}</span>
-    <button className="btn" disabled={busy} onClick={save}><Save size={16}/>{busy?'Saving…':'Save study'}</button></div>
+    <button className="btn" disabled={busy} onClick={()=>save()}><Save size={16}/>{busy?'Saving…':'Save study'}</button></div>
   </div>
  </Dialog>;
 }

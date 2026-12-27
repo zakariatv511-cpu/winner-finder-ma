@@ -21,7 +21,7 @@ export default function Card({p,move,eager}) {
    <div className="card-photo">
      <button className="imageLink" onClick={()=>open(p.id)} aria-label={'View '+p.title}><Photo src={p.images?.[0]} alt="" w={540} eager={eager}/></button>
      <span className="rank">{idea?'Offer idea':p.price_mad!=null?'🇲🇦  MAD':'Global'}{p.rank?'  ·  #'+p.rank:''}</span>
-     {p.stage==='winner'&&<span className="won">Validated</span>}
+     {p.stage==='winner'&&<span className="won">{p.checkPrices?'Check prices again':'Validated'}</span>}
      <button className={'saveIcon '+(saved?'on':'')} onClick={()=>move(p,saved?'found':'shortlist')}
        aria-label={saved?'Remove from shortlist':'Save to shortlist'} aria-pressed={saved} disabled={saved&&p.stage!=='shortlist'}>
        {saved?<BookmarkCheck size={18}/>:<Bookmark size={18}/>}

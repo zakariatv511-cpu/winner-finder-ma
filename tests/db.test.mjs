@@ -64,7 +64,14 @@ test('Morocco migration preserves edits, loads each listing once and detects sim
  const study=freshStudy({id});
  const saved=await saveStudy({id,study,revision:0});
  assert.equal(saved.study_rev,1);
- assert.equal(saved.stage,'shortlist');
+ assert.equal(saved.stage,'found');
+ for(const stage of ['testing','rejected','winner']){
+  await q('UPDATE products SET stage=$1 WHERE id=$2',[stage,id]);
+  const revision=(await q('SELECT study_rev FROM products WHERE id=$1',[id]))[0].study_rev;
+  assert.equal((await saveStudy({id,study,revision})).stage,stage);
+  await assert.rejects(saveStudy({id,study,revision:revision+1,markWinner:true}),e=>e.status===409);
+ }
+ assert.match((await brief())[0].action,/Check prices again/);
  assert.deepEqual(saved.study,study);
  await assert.rejects(saveStudy({id,study,revision:0}),e=>e.status===409);
  assert.equal((await brief())[0].city,'Casablanca');

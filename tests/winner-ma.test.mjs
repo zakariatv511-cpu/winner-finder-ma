@@ -138,3 +138,8 @@ test('matching a cheaper alternative can erase the entire margin',()=>{
   close(v.premium,18.02);close(v.netIfMatched,-3.5605)
   assert.equal(benchmark(base,null,m).alternatives[0].netIfMatched,null)
 })
+test('stop after the first settled loss even without a second batch or fresh quotes',()=>{
+ const loss={...pilot,setup:null,cohorts:{A:{settled:true,values:{...values,cash:1}}}};
+ assert.equal(auditPilot(loss).status,'STOP');
+ assert.equal(decide({...ready,checks:{},pilot:loss}).status,'STOP');
+});

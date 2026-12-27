@@ -1,5 +1,5 @@
 import { prepare,saveStudy,brief } from '../../../lib/workspace.js';
-import { searchKinds,asOf } from '../../../lib/market.js';
+import { searchKinds,asOf,assess } from '../../../lib/market.js';
 import { q, setSetting } from '../../../lib/db.js';
 import { authState, cronAllowed, login, logoutCookie } from '../../../lib/auth.js';
 import * as S from '../../../lib/scan.js';
@@ -33,7 +33,7 @@ const settingsFor = (v) => {
   return out;
 };
 
-const withMath = (p, s) => ({ ...p, economics: economics(p, s), verdict: adVerdict(p, s) });
+const withMath = (p, s) => ({ ...p, checkPrices:p.stage==='winner'&&(!p.study||assess(p.id,p.study).status!=='VALIDATED_FOR_ROUTE'), economics: economics(p, s), verdict: adVerdict(p, s) });
 
 const ROUTES = {
   'PUT study':(_,b)=>saveStudy(b),
@@ -87,7 +87,7 @@ const ROUTES = {
     const [{ n }] = await q(`SELECT count(*)::int AS n FROM products ${w}`, args);
     const items = await q(
       `SELECT id, store, title, category, kind, url, images, price, price_mad, sell_price, cost, rank, prev_rank, stage, score, confidence, ad, first_seen,last_seen,
-        study->>'city' AS study_city, (SELECT name FROM stores WHERE stores.domain=products.store) AS store_name,
+        study,study->>'city' AS study_city, (SELECT name FROM stores WHERE stores.domain=products.store) AS store_name,
         (SELECT count(*)::int FROM jsonb_array_elements(tests) t WHERE t->>'status' = 'pass') AS passed,
         (SELECT count(*)::int FROM jsonb_array_elements(tests) t WHERE t->>'status' <> 'unknown') AS known
        FROM products ${w} ORDER BY ${Object.hasOwn(SORTS,u.get('sort')) ? SORTS[u.get('sort')] : SORTS.score}, id LIMIT ${limit} OFFSET ${offset}`, args);
