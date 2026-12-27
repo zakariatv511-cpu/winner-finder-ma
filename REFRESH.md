@@ -29,3 +29,9 @@ Use a fresh, empty Neon Free database. Do this before starting the app with clou
 5. To return to the original local data, close the server and remove the database setting from the local environment. Changes made online are separate and do not sync back.
 
 Cloud storage does not host the website. The Windows launcher still needs to run for daily updates.
+
+## Netlify Free option
+
+Use a Free team and a production site connected to the GitHub branch containing these changes. Use Node.js 24, the Next.js framework preset and the default netlify/functions directory. Disable branch and preview deployments before entering DATABASE_URL, APP_PASSWORD and CRON_SECRET privately in site settings. Set WINNER_HOSTED=1 for hosted use. URL must be the site's own trusted HTTPS origin. Do not share production secrets with previews. Confirm the free plan before deployment.
+
+The scheduled function calls the protected cron route at 06:00 UTC and manual Refresh uses the same background worker. Check the function logs, run twice and verify shop results before relying on the schedule. The Free usage limit can pause the site.

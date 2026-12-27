@@ -145,3 +145,33 @@ test('follow two new Moroccan shopping links once without visiting Jumia or disa
  assert.equal(seen.length,job.total);
  assert.ok(!seen.includes('off.ma')&&!seen.includes('c.ma'));
 });
+test('scheduled refresh dispatch rejects redirects, duplicate workers and missing jobs',async()=>{
+ const {enqueue,claim}=await import('../lib/dispatch.js');
+ const {begin,progress}=await import('../lib/refresh.js');
+ const {config,default:daily}=await import('../netlify/functions/daily.mjs');
+ const {default:worker}=await import('../netlify/functions/refresh-background.mjs');
+ const {randomUUID}=await import('node:crypto');
+ process.env.CRON_SECRET=randomUUID();
+ process.env.URL='https://example.invalid';
+ const saved=globalThis.fetch;
+ try{
+  assert.equal(config.schedule,'0 6 * * *');
+  globalThis.fetch=async(u,o)=>{
+    assert.equal(u.pathname,'/api/cron');assert.equal(o.redirect,'error');
+    assert.equal(o.headers.authorization,'Bearer '+process.env.CRON_SECRET);
+    return {ok:true};
+  };
+  await daily();
+  const a=await begin('cron');
+  await assert.rejects(enqueue(a.job,async()=>({status:302})));
+  assert.equal((await progress()).running,false);
+  const b=await begin();
+  let sent;
+  await enqueue(b.job,async(u,o)=>{sent=o.body;return {status:202}});
+  assert.equal(sent,b.job.id);
+  await worker(new Request(process.env.URL,{method:'POST',body:sent}));
+  assert.equal(await claim(a.job.id),null);
+  assert.equal((await claim(sent)).job.id,sent);
+  assert.equal(await claim(sent),null);
+ }finally{globalThis.fetch=saved;delete process.env.CRON_SECRET;delete process.env.URL}
+});

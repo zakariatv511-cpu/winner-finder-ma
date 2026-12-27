@@ -1,4 +1,5 @@
-import {cloud} from '../../../lib/hosting.js';
+import {enqueue} from '../../../lib/dispatch.js';
+import {cloud,netlify} from '../../../lib/hosting.js';
 import {after} from 'next/server';
 import {begin,execute,progress,picks} from '../../../lib/refresh.js';
 import { prepare,saveStudy,brief } from '../../../lib/workspace.js';
@@ -195,7 +196,8 @@ const ROUTES = {
 async function launch(trigger){
  const batch=await begin(trigger);
  if(!batch)return progress();
- after(async()=>{await execute(batch)});
+ if(netlify())await enqueue(batch.job);
+ else after(async()=>{await execute(batch)});
  return batch.job;
 }
 async function cron(){
