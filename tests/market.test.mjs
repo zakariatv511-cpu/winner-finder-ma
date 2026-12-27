@@ -73,3 +73,18 @@ test('New Year keeps recent prices and rejects impossible dates',()=>{
  assert.equal(assess(id,validateStudy(s),'2027-01-02').evidence.independent,1);
  s.checks.supplierDate='2027-02-29';assert.throws(()=>validateStudy(s));
 });
+import {economics,marketSettings} from '../lib/score.js';
+test('same COD profit, custom city and delivery',()=>{
+ const p={id:'x',price:24.9,cost:7},settings=marketSettings({MAD:10});
+ const s=freshStudy(p,10,settings);
+ assert.equal(assess(p.id,s).forecast.net.toFixed(2),(economics(p,settings).profit*10).toFixed(2));
+ for(const city of ['Salé','Temara','Mohammedia','Laâyoune','Taza']){
+   s.city=city;s.quote=26.25;
+   assert.equal(shippingFor(validateStudy(s)),26.25);
+ }
+});
+test('supplement risk in Arabic and French',()=>{
+ for(const title of ['complément','Gélules','comprimés','gommes','مكمّل غذائي','أقراص','حبوب','كبسولات']){
+  assert.equal(scoreProduct({title,images:[]},{settings:DEFAULT_SETTINGS}).tests.find(t=>t.id==='risk').status,'fail',title);
+ }
+});
