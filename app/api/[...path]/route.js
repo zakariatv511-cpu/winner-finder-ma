@@ -8,7 +8,7 @@ import { q, setSetting } from '../../../lib/db.js';
 import { authState, cronAllowed, login, logoutCookie } from '../../../lib/auth.js';
 import * as S from '../../../lib/scan.js';
 import { parseCsv } from '../../../lib/parse.js';
-import { DEFAULT_SETTINGS, MANUAL_CHECKS, adVerdict, economics } from '../../../lib/score.js';
+import { DEFAULT_SETTINGS, MANUAL_CHECKS, adVerdict, economics, atLocalPrice, forStorage } from '../../../lib/score.js';
 import { CATEGORIES } from '../../../lib/catalog.js';
 
 export const runtime = 'nodejs';
@@ -99,14 +99,15 @@ const ROUTES = {
         (SELECT count(*)::int FROM jsonb_array_elements(tests) t WHERE t->>'status' <> 'unknown') AS known
        FROM products ${w} ORDER BY ${Object.hasOwn(SORTS,u.get('sort')) ? SORTS[u.get('sort')] : SORTS.score}, id LIMIT ${limit} OFFSET ${offset}`, args);
     const s = await S.loadSettings();
-    return { total: n, items: items.map((p) => withMath(p, s)) };
+    const fx=await S.rates();
+    return { total: n, items: items.map((p) => withMath(atLocalPrice(p,fx), s)) };
   },
   'GET product': async (req) => {
     const id = new URL(req.url).searchParams.get('id');
     const [p] = await q('SELECT p.*, s.name AS store_name FROM products p LEFT JOIN stores s ON s.domain = p.store WHERE p.id = $1', [id]);
     if (!p) throw fail('Product not found.', 404);
     const history = await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, rank, price FROM snapshots WHERE product_id = $1 ORDER BY snapshots.day DESC LIMIT 60`, [id]);
-    return { ...withMath(p, await S.loadSettings()), history: history.reverse() };
+    return { ...withMath(atLocalPrice(p,await S.rates()), await S.loadSettings()), history: history.reverse() };
   },
   'PATCH product': async (req, b) => {
     const set = [], args = [b.id];
@@ -187,8 +188,9 @@ const ROUTES = {
   'PUT settings': async (req, b) => {
     const s = { ...DEFAULT_SETTINGS, ...(await S.loadSettings()), ...settingsFor(b) };
     if (s.priceMin > s.priceMax) throw fail('The lowest price must be under the highest price.');
-    if (!(s.currency in (await S.rates()))) throw fail('Unknown currency.');
-    await setSetting('app', s); await S.rescore();
+    const fx=await S.rates();
+    if (!Object.hasOwn(fx,s.currency)) throw fail('Unknown currency.');
+    await setSetting('app', forStorage(s,fx)); await S.rescore();
     return s;
   },
 };

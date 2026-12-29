@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classify} from '../lib/catalog.js';
-import {marketSettings,scoreProduct} from '../lib/score.js';
+import {marketSettings,scoreProduct,settingsAtRate,forStorage,atLocalPrice,economics} from '../lib/score.js';
 import {recommend} from '../lib/recommend.js';
 
 const settings=marketSettings({MAD:10});
@@ -39,4 +39,19 @@ test('report the safe supplier maximum at both delivery rates, rounded down',()=
 test('one photo or the same item in another colour never takes two places',()=>{
  assert.equal(rank([make(1,'Sac noir'),make(2,'Sac rose',{kind:'other bag'})]).length,1);
  assert.equal(rank([make(1,'Mascara'),make(2,'Pyjama',{images:['https://shop.ma/1.jpg?width=120']})]).length,1);
+});
+test('MAD goals and shipping remain stable when exchange rates move, without resetting custom values',()=>{
+ const old={MAD:10.286926},fx={MAD:10.263772};
+ const s=marketSettings(old);
+ const updated=settingsAtRate(s,fx);
+ assert.equal(updated.shippingCost*fx.MAD,35);
+ const p=atLocalPrice({price:21.39,price_mad:220},fx);
+ assert.equal(Math.floor(economics(p,updated).maxCost*fx.MAD*100),7384);
+ const custom={...s,shippingCost:40/old.MAD,deliveryRate:70};
+ assert.deepEqual(settingsAtRate(custom,fx),custom);
+ const next=settingsAtRate(forStorage(custom,old),fx);
+ assert.equal(next.deliveryRate,70);
+ assert.equal(next.shippingCost*fx.MAD,40);
+ assert.equal(next.priceMax*fx.MAD,399);
+ assert.equal(atLocalPrice({price:31},fx).price,31);
 });
