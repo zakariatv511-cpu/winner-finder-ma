@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crawlDelay} from '../lib/robots.js';
-import {presta} from '../lib/parse.js';
-import {reader,collect,localExpansion} from '../lib/sources.js';
+import {presta,labelledCards,parseCollection} from '../lib/parse.js';
+import {reader,collect,woo,localExpansion,moreLocal} from '../lib/sources.js';
+import {classify} from '../lib/catalog.js';
 import {getSetting,q} from '../lib/db.js';
 import {addSources} from '../lib/refresh.js';
 delete process.env.DATABASE_URL;delete process.env.POSTGRES_URL;
@@ -58,6 +59,7 @@ test('new arrivals are never labelled best sellers',async()=>{
 test('PrestaShop cards need explicit local prices and same-shop links',()=>{
  const html='<article data-id-product="97"><img src="/photo.jpg"><h2><a href="/97">Mascara</a></h2><span class="price">189,50&nbsp;DH</span></article>';
  const parse=s=>presta(s,'https://www.zinabel.ma/meilleures-ventes');
+ assert.equal(parse(html.replace('class="price"','class="current-price"'))[0].price,189.5);
  assert.equal(parse(html+html).length,1);assert.equal(parse(html)[0].price,189.5);
  assert.equal(parse(html.replace('DH','USD')).length,0);
  assert.equal(parse(html.replace('/97','https://example.org/97')).length,0);
@@ -66,9 +68,41 @@ test('new sources are Moroccan, added once and do not undo disabled stores',asyn
  const [host]=localExpansion[0];
  await q("INSERT INTO stores(domain,name,enabled) VALUES($1,'mine',false)",['www.'+host]);
  await addSources();await addSources();
+ assert.ok(moreLocal.every(([domain])=>domain.endsWith('.ma')));
+ assert.equal(await getSetting('sources-v4'),true);
  assert.equal(await getSetting('sources-v3'),true);
  assert.equal((await q('SELECT * FROM stores WHERE domain=$1',[host])).length,0);
  assert.equal((await q('SELECT enabled FROM stores WHERE domain=$1',['www.'+host]))[0].enabled,false);
  assert.equal(new Set(localExpansion.map(r=>r[0])).size,localExpansion.length);
  assert.ok(localExpansion.every(([domain])=>domain.endsWith('.ma')));
+});
+test('accessible Zabax cards need the merchant link, photo, currency and an available product',()=>{
+ const card='<article><a aria-label="Robe — 219,99&nbsp;MAD" href="/products/robe"><img src="/a.jpg"></a></article>';
+ const parse=html=>labelledCards(html,'https://zabax.ma/collections/best-sellers');
+ const items=parse(card.replace('</a>','Épuisé</a>')+card+card);
+ assert.deepEqual(items.map(x=>[x.title,x.price,x.position]),[['Robe',219.99,2]]);
+ assert.equal(parse(card.replace('/products','https://other.ma/products')).length,0);
+ assert.equal(parse(card.replace('MAD','EUR')).length,0);
+});
+test('the Woo feed keeps the original rank, photos, categories and options of items we can buy',()=>{
+ const p={id:4,name:'Luna',categories:[{name:'Brand'},{name:'Sacs à main'}],permalink:'https://demo.ma/product/4',prices:{price:'21900',currency_code:'MAD',currency_minor_unit:2},variations:[1,2],images:[{src:'https://demo.ma/a'},{src:'https://demo.ma/b'}]};
+ const items=woo(JSON.stringify([{...p,id:1,is_in_stock:false},{...p,id:2,is_purchasable:false},p,p]),'demo.ma');
+ assert.equal(items.length,1);
+ assert.deepEqual([items[0].position,items[0].images.length,items[0].variants_count,classify(p.name,items[0].type).category],[3,2,2,'Bags']);
+});
+test('LadySecret gets ranked sleepwear as well as new arrivals and skips sold out products',async()=>{
+ const v=(id,availableForSale=true)=>({availableForSale,product:{id,title:'Ensemble pyjama femme',url:'/products/'+id},price:{amount:270,currencyCode:'MAD'}});
+ const html=variants=>'data='+JSON.stringify(JSON.stringify([['collection_viewed',{collection:{productVariants:variants}}]]));
+ const result=await collect({domain:'www.ladysecret.ma',handle:'arrivals'},async url=>{
+  if(url.endsWith('robots.txt'))return ok('');
+  const best=url.endsWith('best-seller');
+  return {...ok(html(best?[v(1,false),v(2)]:[v(3)])),url};
+ },noWait);
+ assert.equal(result.handle,'best-seller');
+ assert.equal(result.best.length,1);assert.equal(result.best[0].position,2);
+ assert.equal(classify(result.best[0].title).category,'Sleep & lounge');
+ assert.equal(result.arrivals.length,1);
+ assert.equal(classify('Châle luvensara').category,'Accessories');
+ const wrong=v(1);wrong.product.url='https://wrong.ma/product/1';
+ assert.equal(parseCollection(html([wrong]),'https://example.ma/').length,0);
 });

@@ -175,3 +175,11 @@ test('scheduled refresh dispatch rejects redirects, duplicate workers and missin
   assert.equal(await claim(sent),null);
  }finally{globalThis.fetch=saved;delete process.env.CRON_SECRET;delete process.env.URL}
 });
+
+test('the listed position and available variation data survive a second import',async()=>{
+ const p={...item('woo','Sac à main'),position:7,images:['https://a.ma/a','https://a.ma/b'],variants_count:4};
+ await saveList(store,[p]);
+ await saveList(store,[{...p,images:null,variants_count:null}]);
+ const row=await get('woo');
+ assert.deepEqual([row.rank,row.images,row.variants_count],[7,p.images,4]);
+});
