@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {classify} from '../lib/catalog.js';
+import {marketSettings,scoreProduct} from '../lib/score.js';
+import {recommend} from '../lib/recommend.js';
+
+const settings=marketSettings({MAD:10});
+const make=(id,title,overrides={})=>{
+ const p={id:String(id),title,store:'shop'+id+'.ma',price:25,price_mad:250,rank:2,days:2,
+  last_seen:new Date().toISOString(),url:'https://shop.ma/'+id,images:['https://shop.ma/'+id+'.jpg'],...classify(title),...overrides};
+ return {...p,...scoreProduct(p,{settings,storesScanned:6,storesWithKind:2})};
+};
+const rank=(rows,job)=>recommend(rows,settings,10,job).top;
+test('merchant language classifies Moroccan products without inventing categories',()=>{
+ for(const [title,category] of [['Brosse Curla™ — Volume & Définition','Hair'],['Sac bandoulière','Bags'],['حقيبة','Bags'],['Robe imprimée','Fashion'],['حجاب','Accessories'],['Nuisette satin','Sleep & lounge'],['Fond de teint','Makeup'],['Article 4234','Other']])assert.equal(classify(title).category,category);
+});
+test('prefer ten distinct types and cap each category and shop at two',()=>{
+ const rows=['Bracelet','Collier','Bague','Sac à main','Fond de teint','Brosse Curla','Pyjama','Legging','Sérum','Lunettes de soleil','Mascara','Portefeuille','Veste'].map((title,i)=>make(i,title));
+ const picks=rank(rows);
+ assert.equal(picks.length,10);
+ assert.equal(new Set(picks.slice(0,8).map(p=>p.category)).size,8);
+ assert.equal(new Set(picks.map(p=>p.kind)).size,10);
+ assert.equal(rank(rows.map(p=>({...p,store:'only.ma'}))).length,2);
+ assert.deepEqual(rank([...rows].reverse()),picks);
+});
+test('skip stale, unranked, unsafe, out-of-range and unprofitable candidates',()=>{
+ for(const o of [{rank:null},{rank:26},{arrival:true},{price_mad:null},{price_mad:150},{price_mad:450},{cost:9},{stage:'rejected'},{images:[]},{url:'javascript:void(0)'},{checks:{supplier:false}},{cost:5,ad:{orders:5,spend:500}},{last_seen:'2020-01-01'}])assert.equal(rank([make(1,'Sac',o)]).length,0,JSON.stringify(o));
+ for(const term of ['gélules','مكمل','complément','comprimés','gommes'])assert.equal(rank([make(1,'Hair brush '+term)]).length,0);
+});
+test('only eligible current shops can appear after a successful scan',()=>{
+ const job={finished:Date.now(),started:Date.now()-5000,success:1,results:[{domain:'shop2.ma',status:'ok',ranked:true}]};
+ assert.deepEqual(rank([make(1,'Mascara'),make(2,'Sac')],job).map(x=>x.id),['2']);
+});
+test('report the safe supplier maximum at both delivery rates, rounded down',()=>{
+ const [p]=rank([make(1,'Sac à main',{price_mad:220})]);
+ assert.equal(p.cap,73.84);assert.equal(p.stress,47.27);assert.equal(p.lower,55);
+ assert.ok(p.unknown>0&&p.flags.includes('Supplier quote missing'));
+});
+test('one photo or the same item in another colour never takes two places',()=>{
+ assert.equal(rank([make(1,'Sac noir'),make(2,'Sac rose',{kind:'other bag'})]).length,1);
+ assert.equal(rank([make(1,'Mascara'),make(2,'Pyjama',{images:['https://shop.ma/1.jpg?width=120']})]).length,1);
+});
