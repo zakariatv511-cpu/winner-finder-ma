@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crawlDelay} from '../lib/robots.js';
-import {presta,labelledCards,parseCollection} from '../lib/parse.js';
-import {reader,collect,woo,localExpansion,moreLocal} from '../lib/sources.js';
+import {presta,labelledCards,parseCollection,listedStock} from '../lib/parse.js';
+import {reader,collect,woo,verifyFinalists,localExpansion,moreLocal} from '../lib/sources.js';
 import {classify} from '../lib/catalog.js';
 import {getSetting,q} from '../lib/db.js';
 import {addSources} from '../lib/refresh.js';
@@ -129,4 +129,32 @@ test('at most one eligible detail is read and a missing or wrong stock response 
  assert.deepEqual([item.available,item.weight_g,item.images.length,item.variants_count],[false,280,2,2]);
  assert.equal((await check({id:99})).available,undefined);
  assert.equal((await check({rules:'User-agent: *\nDisallow: /products/'})).available,undefined);
+});
+const offersPage=(...offers)=>'<script type="application/ld+json">'+JSON.stringify({'@graph':[{'@type':'ProductGroup',hasVariant:offers.map(o=>({offers:o}))}]})+'</script>';
+test('offer stock belongs to this product and price, including mixed shades',()=>{
+ const url='https://example.ma/products/brush';
+ const sold={url,price:'279.0',priceCurrency:'MAD',availability:'https://schema.org/OutOfStock'};
+ const yes={...sold,url:url+'?variant=1',availability:'https://schema.org/InStock'};
+ assert.equal(listedStock(offersPage(sold),url,279),false);
+ assert.equal(listedStock(offersPage(sold,yes),url,279),true);
+ assert.equal(listedStock(offersPage(sold,{...yes,price:299}),url,279),false);
+ assert.equal(listedStock(offersPage({...yes,url:'/products/bag'}),url,279),undefined);
+ assert.equal(listedStock(offersPage({...yes,priceCurrency:'EUR'}),url,279),undefined);
+ assert.equal(listedStock('<html>Nothing to see</html>',url,279),undefined);
+});
+test('refresh replaces a sold out finalist and checks its replacement without retrying a paused merchant',async()=>{
+ const result={domain:'first.ma',status:'ok',ranked:true,stock:[]};
+ const paused={domain:'snooze.ma',status:'ok',ranked:true,issues:[]};
+ const job={started:Date.now(),results:[result,paused]};
+ const rows=['a','b','c'].map(id=>({id,store:'first.ma',url:'https://first.ma/products/'+id,price_mad:220}));
+ rows.push({id:'d',store:'snooze.ma',url:'https://snooze.ma/products/4',price_mad:220});
+ let hits=0;
+ const rank=()=>[rows[result.stock.length?1:0],rows[3]];
+ await verifyFinalists(job,rows,rank,async url=>{
+   if(url.endsWith('/robots.txt'))return ok('');
+   if(url.includes('snooze.ma')){hits++;return {status:429,retryAfter:200}}
+   return ok(offersPage({url,priceCurrency:'MAD',price:220,availability:url.endsWith('/a')?'OutOfStock':'InStock'}));
+ },noWait);
+ assert.equal(hits,1);assert.match(paused.issues[0],/paused/);
+ assert.deepEqual(result.stock,[{id:'a',available:false},{id:'b',available:true}]);
 });
