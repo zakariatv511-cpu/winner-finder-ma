@@ -1,7 +1,7 @@
 'use client';
+import {assess,freshStudy,mad} from '../../lib/market';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, level, STAGES, useApp } from './lib';
-import { mad } from '../../lib/market';
 import { Photo } from './Card';
 
 const ICON = { pass: '✓', warn: '~', fail: '✕', unknown: '?' };
@@ -42,6 +42,7 @@ export default function Product({ id, close }) {
   if (!p) return <Dialog close={close} label="Product" className="drawer"><p className="muted">Opening product…</p></Dialog>;
 
   const e = p.economics, v = p.verdict, words = encodeURIComponent(p.kind || p.title), exact = encodeURIComponent(p.title);
+  const estimate=assess(id,p.study||freshStudy(p,status.rates.MAD,status.settings),status.today).forecast;
   const auto = p.tests.filter((t) => !t.id.startsWith('you-'));
   const img = p.images[0] ? encodeURIComponent(p.images[0]) : null;
   const links = [
@@ -63,6 +64,7 @@ export default function Product({ id, close }) {
           <h2>{p.title}</h2>
           <p className="price">{cur==='MAD'&&p.price_mad!=null?mad(p.price_mad):money(p.price)}</p>
           <div className={`big-score ${level(p.score)}`}><b>{p.score}</b><span>out of 100<br /><small>{p.confidence < 50 ? 'Few facts yet, so treat this as a guess' : p.confidence < 75 ? 'Based on most of the facts' : 'Based on nearly all the facts'}</small></span></div>
+          {p.checkPrices&&<b>Check prices again</b>}
           <button className="btn wide" style={{marginBottom:12}} onClick={()=>lab(id)}>Analyse in Morocco Lab →</button><label className="field"><span>Stage</span><select value={p.stage} onChange={(x) => save({ stage: x.target.value }, 'Stage saved.')}>{STAGES.map((s) => <option disabled={s.id==='winner'} key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           {safe && <a className="link" href={safe} target="_blank" rel="noreferrer">{id==='research:curl-kit'?'See brush supplier':'See it in the store'}</a>}
         </div>
@@ -70,11 +72,12 @@ export default function Product({ id, close }) {
 
       <section><h3>Automatic tests</h3><ul className="tests">{auto.map((t) => <li key={t.id} className={t.status}><i aria-hidden="true">{ICON[t.status]}</i><div><b>{t.name}</b><span>{t.why.replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => money(Number(n)))}</span></div><em>{WORD[t.status]}</em></li>)}</ul></section>
 
-      <section><h3>Quick estimate · before ads</h3>
-        <div className="two"><Amount label="Supplier cost" hint={e?.maxCost > 0 ? `under ${toCur(e.maxCost)}` : ''} value={toCur(p.cost)} onSave={(x) => save({ cost: toUsd(x) })} />
+      <section><h3>Quick estimate · per request</h3>
+        {p.study||id==='research:curl-kit'?<button className="outline" onClick={()=>lab(id)}>Edit costs in Morocco Lab</button>:<>        <div className="two"><Amount label="Supplier cost" hint={e?.maxCost > 0 ? `under ${toCur(e.maxCost)}` : ''} value={toCur(p.cost)} onSave={(x) => save({ cost: toUsd(x) })} />
           <Amount label="Your selling price" hint={toCur(p.price)} value={toCur(p.sell_price)} onSave={(x) => save({ sell_price: toUsd(x) })} /></div>
-        {e?.profit != null ? <p className={`answer ${e.profit > 0 ? 'good' : 'badly'}`}><b>{money(e.profit)}</b> left per order, before ads. That is also the most you can pay in ads for one order.</p>
-          : e && <p className="answer">{e.maxCost > 0 ? <>Look for a supplier under <b>{money(e.maxCost)}</b> to reach your profit goal.</> : 'This price is too low for your profit goal. Try a higher selling price or a bundle.'}</p>}
+        </>}
+        <p className="answer">{estimate ? <><b>{mad(estimate.net)}</b> per request after entered costs · {mad(estimate.limit)} before ads</> : 'Enter costs and delivery to calculate profit.'}</p>
+        {!p.study&&id!=='research:curl-kit'&&<small>Uses Settings. Assumes every request ships and no extra costs or ads.</small>}
       </section>
 
       <section><h3>Your five checks</h3>

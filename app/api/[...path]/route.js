@@ -1,15 +1,19 @@
+import {enqueue} from '../../../lib/dispatch.js';
+import {cloud,netlify} from '../../../lib/hosting.js';
+import {after} from 'next/server';
+import {begin,execute,progress,picks} from '../../../lib/refresh.js';
 import { prepare,saveStudy,brief } from '../../../lib/workspace.js';
-import { searchKinds,asOf } from '../../../lib/market.js';
+import { searchKinds,asOf,assess } from '../../../lib/market.js';
 import { q, setSetting } from '../../../lib/db.js';
 import { authState, cronAllowed, login, logoutCookie } from '../../../lib/auth.js';
 import * as S from '../../../lib/scan.js';
 import { parseCsv } from '../../../lib/parse.js';
-import { DEFAULT_SETTINGS, MANUAL_CHECKS, adVerdict, economics } from '../../../lib/score.js';
+import { DEFAULT_SETTINGS, MANUAL_CHECKS, adVerdict, economics, atLocalPrice, forStorage } from '../../../lib/score.js';
 import { CATEGORIES } from '../../../lib/catalog.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const { fail } = S;
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
@@ -33,9 +37,12 @@ const settingsFor = (v) => {
   return out;
 };
 
-const withMath = (p, s) => ({ ...p, economics: economics(p, s), verdict: adVerdict(p, s) });
+const withMath = (p, s) => ({ ...p, checkPrices:p.stage==='winner'&&(!p.study||assess(p.id,p.study).status!=='VALIDATED_FOR_ROUTE'), economics: economics(p, s), verdict: adVerdict(p, s) });
 
 const ROUTES = {
+  'POST refresh':()=>launch('manual'),
+  'GET progress':()=>progress(),
+  'GET today':()=>picks(),
   'PUT study':(_,b)=>saveStudy(b),
   'GET brief':()=>brief(),
   'GET alternatives':async(req)=>{
@@ -45,7 +52,7 @@ const ROUTES = {
       FROM products c JOIN products p ON (c.kind=p.kind OR (p.id='research:curl-kit' AND c.kind='hair brush'))
       WHERE p.id=$1 AND c.id<>p.id AND c.store IS NOT NULL AND c.store IS DISTINCT FROM p.store
        AND c.price_mad>0 AND c.url LIKE 'https://%' AND c.last_seen>=now()-interval '7 days'
-       AND c.last_seen>='2026-01-01' AND c.last_seen<'2027-01-01' AND c.rank IS NOT NULL
+       AND c.last_seen<=now() AND c.rank IS NOT NULL
       ORDER BY c.store,c.price_mad,c.id LIMIT 8`,[id]);
   },
   'GET status': async () => {
@@ -53,7 +60,7 @@ const ROUTES = {
     count(*) FILTER(WHERE prev_rank>rank)::int AS rising, count(*) FILTER(WHERE study IS NOT NULL AND stage<>'rejected')::int AS studied, count(*) FILTER (WHERE stage='winner')::int AS winners FROM products`);
     const stages = Object.fromEntries((await q('SELECT stage, count(*)::int AS n FROM products GROUP BY stage')).map((r) => [r.stage, r.n]));
     const [st] = await q('SELECT count(*) FILTER (WHERE last_scan_at IS NOT NULL)::int AS scanned, count(*)::int AS total, max(last_scan_at) AS last FROM stores WHERE enabled');
-    return { ...c, today:asOf(), stages, stores: st, settings: await S.loadSettings(), rates: await S.rates(), categories: CATEGORIES, manualChecks: MANUAL_CHECKS, cloud: Boolean(process.env.VERCEL) };
+    return { ...c, today:asOf(), stages, stores: st, settings: await S.loadSettings(), rates: await S.rates(), categories: CATEGORIES, manualChecks: MANUAL_CHECKS, cloud: cloud() };
   },
   'GET products': async (req) => {
     const u = new URL(req.url).searchParams, where = [], args = [];
@@ -87,19 +94,20 @@ const ROUTES = {
     const [{ n }] = await q(`SELECT count(*)::int AS n FROM products ${w}`, args);
     const items = await q(
       `SELECT id, store, title, category, kind, url, images, price, price_mad, sell_price, cost, rank, prev_rank, stage, score, confidence, ad, first_seen,last_seen,
-        study->>'city' AS study_city, (SELECT name FROM stores WHERE stores.domain=products.store) AS store_name,
+        study,study->>'city' AS study_city, (SELECT name FROM stores WHERE stores.domain=products.store) AS store_name,
         (SELECT count(*)::int FROM jsonb_array_elements(tests) t WHERE t->>'status' = 'pass') AS passed,
         (SELECT count(*)::int FROM jsonb_array_elements(tests) t WHERE t->>'status' <> 'unknown') AS known
        FROM products ${w} ORDER BY ${Object.hasOwn(SORTS,u.get('sort')) ? SORTS[u.get('sort')] : SORTS.score}, id LIMIT ${limit} OFFSET ${offset}`, args);
     const s = await S.loadSettings();
-    return { total: n, items: items.map((p) => withMath(p, s)) };
+    const fx=await S.rates();
+    return { total: n, items: items.map((p) => withMath(atLocalPrice(p,fx), s)) };
   },
   'GET product': async (req) => {
     const id = new URL(req.url).searchParams.get('id');
     const [p] = await q('SELECT p.*, s.name AS store_name FROM products p LEFT JOIN stores s ON s.domain = p.store WHERE p.id = $1', [id]);
     if (!p) throw fail('Product not found.', 404);
     const history = await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, rank, price FROM snapshots WHERE product_id = $1 ORDER BY snapshots.day DESC LIMIT 60`, [id]);
-    return { ...withMath(p, await S.loadSettings()), history: history.reverse() };
+    return { ...withMath(atLocalPrice(p,await S.rates()), await S.loadSettings()), history: history.reverse() };
   },
   'PATCH product': async (req, b) => {
     const set = [], args = [b.id];
@@ -180,24 +188,23 @@ const ROUTES = {
   'PUT settings': async (req, b) => {
     const s = { ...DEFAULT_SETTINGS, ...(await S.loadSettings()), ...settingsFor(b) };
     if (s.priceMin > s.priceMax) throw fail('The lowest price must be under the highest price.');
-    if (!(s.currency in (await S.rates()))) throw fail('Unknown currency.');
-    await setSetting('app', s); await S.rescore();
+    const fx=await S.rates();
+    if (!Object.hasOwn(fx,s.currency)) throw fail('Unknown currency.');
+    await setSetting('app', forStorage(s,fx)); await S.rescore();
     return s;
   },
 };
 
-async function cron() {
-  await prepare();
-  const end = Date.now() + 38000, log = [];
-  while (Date.now() < end) {
-    const s = await S.nextStore();
-    if (!s) break;
-    const r = await S.scanStore(s.domain);
-    log.push(`${s.name}: ${r.status}`);
-    if (r.status === 'waiting') break;
-    await new Promise((x) => setTimeout(x, 2500));
-  }
-  return { log };
+async function launch(trigger){
+ const batch=await begin(trigger);
+ if(!batch)return progress();
+ if(netlify())await enqueue(batch.job);
+ else after(async()=>{await execute(batch)});
+ return batch.job;
+}
+async function cron(){
+ await prepare();
+ return launch('cron');
 }
 
 async function handle(req, { params }) {
@@ -214,7 +221,7 @@ async function handle(req, { params }) {
     if (key === 'POST login') { const r = await login(body.password); return r.cookie ? json({ ok: true }, 200, { 'set-cookie': r.cookie }) : json({ error: r.error }, r.status); }
     if (key === 'POST logout') return json({ ok: true }, 200, { 'set-cookie': logoutCookie });
     const auth = authState(req);
-    if (auth !== 'ok') return json({ error: auth === 'setup' ? 'Add APP_PASSWORD in Vercel, then redeploy.' : 'Please sign in.', auth }, auth === 'setup' ? 503 : 401);
+    if (auth !== 'ok') return json({ error: auth === 'setup' ? 'Set APP_PASSWORD and restart Winner Finder.' : 'Please sign in.', auth }, auth === 'setup' ? 503 : 401);
     const fn = ROUTES[key];
     if (!fn) return json({ error: 'Not found.' }, 404);
     await prepare();
@@ -222,7 +229,7 @@ async function handle(req, { params }) {
     return out instanceof Response ? out : json(out);
   } catch (e) {
     if (e.status) return json({ error: e.message, code: e.code, id: e.id }, e.status);
-    console.error(key, e);
+    console.error('Winner Finder request failed', req.method, e instanceof TypeError ? 'TypeError' : 'ServerError');
     return json({ error: 'Something went wrong. Try again.' }, 500);
   }
 }

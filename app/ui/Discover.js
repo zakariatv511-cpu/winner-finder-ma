@@ -2,6 +2,7 @@
 import {useState,useEffect,useRef} from 'react';
 import {Search,SlidersHorizontal,TrendingUp,Layers3,MapPin,Bookmark,ArrowRight,ChevronLeft,ChevronRight,RotateCcw} from 'lucide-react';
 import {api,useApp,ago} from './lib';
+import Today from './Today';
 import Card from './Card';
 
 const SORTS=[['local','Morocco first'],['score','Evidence score'],['rank','Collection rank'],['rising','Rising fastest'],['new','Newest releases'],['added','Recently found'],['cheap','Price · low to high'],['expensive','Price · high to low'],['quality','Most data']];
@@ -47,6 +48,7 @@ export default function Discover(){
    <button key={key} aria-pressed={f.market===key} onClick={()=>focus(key)}>
      <i><Icon size={20}/></i><span>{label}<strong>{n.toLocaleString()}</strong></span>
    </button>)}</div>
+  <Today/>
   <div className="searchPanel" ref={top}>
    <div className="searchLine">
     <label className="searchBox"><Search size={18}/><input type="search" aria-label="Search products" placeholder="Search by product, shop or keyword • brosse, بوني, bracelet" value={typed} onChange={e=>type(e.target.value)}/></label>

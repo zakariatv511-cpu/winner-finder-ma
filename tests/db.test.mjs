@@ -64,8 +64,122 @@ test('Morocco migration preserves edits, loads each listing once and detects sim
  const study=freshStudy({id});
  const saved=await saveStudy({id,study,revision:0});
  assert.equal(saved.study_rev,1);
- assert.equal(saved.stage,'shortlist');
+ assert.equal(saved.stage,'found');
+ for(const stage of ['testing','rejected','winner']){
+  await q('UPDATE products SET stage=$1 WHERE id=$2',[stage,id]);
+  const revision=(await q('SELECT study_rev FROM products WHERE id=$1',[id]))[0].study_rev;
+  assert.equal((await saveStudy({id,study,revision})).stage,stage);
+  await assert.rejects(saveStudy({id,study,revision:revision+1,markWinner:true}),e=>e.status===409);
+ }
+ assert.match((await brief())[0].action,/Check prices again/);
  assert.deepEqual(saved.study,study);
  await assert.rejects(saveStudy({id,study,revision:0}),e=>e.status===409);
  assert.equal((await brief())[0].city,'Casablanca');
+});
+
+test('per-shop pauses, robots rules, Woo prices and unranked arrivals',async()=>{
+ const {collect,reader}=await import('../lib/sources.js');
+ await setSetting('cooldown_until',0);
+ const paths=[];
+ const shop={domain:'curla.ma',handle:'woo'};
+ const fetcher=async url=>{
+   paths.push(url);
+   if(url.endsWith('robots.txt'))return {ok:true,text:'User-agent: *\nDisallow: /*per_page'};
+   const id=url.includes('popularity')?1:2;
+   return {ok:true,text:JSON.stringify([{id,name:'Brosse cheveux '+id,permalink:'https://curla.ma/'+id,prices:{price:'14950',currency_code:'MAD',currency_minor_unit:2}}])};
+ };
+ const wait=async()=>{};
+ const read=await reader(shop.domain,fetcher,wait);
+ assert.equal(await read('/products?per_page=50'),null);
+ const {best,arrivals}=await collect(shop,fetcher,wait);
+ assert.equal(best[0].price,149.5);assert.equal(arrivals.length,1);
+ assert.ok(!paths.some(p=>p.includes('per_page')));
+ await saveList(shop,best,arrivals);
+ assert.equal((await q("SELECT rank FROM products WHERE id='curla.ma:wc-2'"))[0].rank,null);
+ await saveList(shop,[],best);
+ assert.equal((await q("SELECT rank FROM products WHERE id='curla.ma:wc-1'"))[0].rank,1);
+ await assert.rejects(reader('other.ma',async()=>({status:429,retryAfter:7200})),e=>e.waitMs===7200000);
+ await assert.rejects(reader('other.ma',fetcher),e=>e.waitMs>7100000);
+ assert.equal((await collect(shop,fetcher,wait)).best.length,1);
+});
+test('two same-day runs preserve work and disclose changes, partial failures and skipped stores',async()=>{
+ const {begin,execute,progress,picks}=await import('../lib/refresh.js');
+ const first=await begin();assert.ok(first);
+ assert.equal(await begin(),null);
+ let calls=0;
+ const mock=async domain=>{
+  if(domain!=='colourpop.com')return {domain,status:'waiting',waitMs:90000};
+  calls++;
+  const ids=calls===1?['1','2','3','4']:['2','1','5','4'];
+  const found=await saveList(store,ids.map(i=>({...item(i,'Hair brush '+i),price:249})));
+  return {status:'ok',domain,ranked:true,found};
+ };
+ await execute(first,mock);
+ const draft={notes:'Keep me',stage:'shortlist'};
+ await q("UPDATE products SET notes=$1,stage=$2 WHERE id='colourpop.com:2'",Object.values(draft));
+ await q("UPDATE products SET stage='rejected' WHERE id='colourpop.com:4'");
+ const second=await begin('cron');
+ await execute(second,mock);
+ const r=await picks();
+ assert.equal(calls,2);assert.equal((await progress()).running,false);
+ assert.equal(r.job.results.length,r.job.total);assert.equal(r.job.trigger,'cron');
+ assert.deepEqual(r.changes.map(x=>x.change).sort(),['falling','gone','new','rising']);
+ assert.equal((await get('2')).notes,draft.notes);assert.equal((await get('2')).stage,draft.stage);
+ assert.equal((await get('4')).stage,'rejected');
+ assert.equal((await q("SELECT study_rev FROM products WHERE id='research:curl-kit'"))[0].study_rev,4);
+ assert.ok(r.top.length&&r.top.length<=10&&r.top.every(x=>x.cap>0&&x.image&&x.reasons.length));
+ assert.ok(!r.top.some(x=>['colourpop.com:3','colourpop.com:4'].includes(x.id)));
+});
+test('follow two new Moroccan shopping links once without visiting Jumia or disabled shops',async()=>{
+ const {linkedShops}=await import('../lib/sources.js');
+ const {begin,execute}=await import('../lib/refresh.js');
+ const links=linkedShops(['curla.ma','jumia.ma','example.com','off.ma','a.ma','b.ma','c.ma'].map(h=>'<a href="https://'+h+'/products/x">').join(''),'www.curla.ma');
+ assert.deepEqual(links,['off.ma','a.ma','b.ma','c.ma']);
+ await q("INSERT INTO stores(domain,name,enabled) VALUES ('www.off.ma','Off',false)");
+ const seen=[];
+ const job=await execute(await begin(),async domain=>{
+  seen.push(domain);
+  return {domain,status:'ok',links:domain==='curla.ma'?links:['c.ma'].filter(()=>domain==='a.ma')};
+ });
+ assert.deepEqual(job.discovered,['a.ma','b.ma']);
+ assert.equal(seen.length,job.total);
+ assert.ok(!seen.includes('off.ma')&&!seen.includes('c.ma'));
+});
+test('scheduled refresh dispatch rejects redirects, duplicate workers and missing jobs',async()=>{
+ const {enqueue,claim}=await import('../lib/dispatch.js');
+ const {begin,progress}=await import('../lib/refresh.js');
+ const {config,default:daily}=await import('../netlify/functions/daily.mjs');
+ const {default:worker}=await import('../netlify/functions/refresh-background.mjs');
+ const {randomUUID}=await import('node:crypto');
+ process.env.CRON_SECRET=randomUUID();
+ process.env.URL='https://example.invalid';
+ const saved=globalThis.fetch;
+ try{
+  assert.equal(config.schedule,'0 6 * * *');
+  globalThis.fetch=async(u,o)=>{
+    assert.equal(u.pathname,'/api/cron');assert.equal(o.redirect,'error');
+    assert.equal(o.headers.authorization,'Bearer '+process.env.CRON_SECRET);
+    return {ok:true};
+  };
+  await daily();
+  const a=await begin('cron');
+  await assert.rejects(enqueue(a.job,async()=>({status:302})));
+  assert.equal((await progress()).running,false);
+  const b=await begin();
+  let sent;
+  await enqueue(b.job,async(u,o)=>{sent=o.body;return {status:202}});
+  assert.equal(sent,b.job.id);
+  await worker(new Request(process.env.URL,{method:'POST',body:sent}));
+  assert.equal(await claim(a.job.id),null);
+  assert.equal((await claim(sent)).job.id,sent);
+  assert.equal(await claim(sent),null);
+ }finally{globalThis.fetch=saved;delete process.env.CRON_SECRET;delete process.env.URL}
+});
+
+test('the listed position and available variation data survive a second import',async()=>{
+ const p={...item('woo','Sac à main'),position:7,images:['https://a.ma/a','https://a.ma/b'],variants_count:4};
+ await saveList(store,[p]);
+ await saveList(store,[{...p,images:null,variants_count:null}]);
+ const row=await get('woo');
+ assert.deepEqual([row.rank,row.images,row.variants_count],[7,p.images,4]);
 });

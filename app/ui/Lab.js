@@ -13,10 +13,13 @@ const example='research:curl-kit';
 const Select=({label,value,values,onChange})=><label>{label}<select value={value} onChange={e=>onChange(e.target.value)}>{values.map(x=>{
  const [key,name]=Array.isArray(x)?x:[x,x];return <option key={key} value={key}>{name}</option>;
 })}</select></label>;
+function City({value,onChange,label='Destination'}){
+ return <label>{label}<input list="maCities" maxLength={160} value={value} onChange={e=>onChange(e.target.value)}/></label>;
+}
 function Field({label,value,change,type='number',whole=false,max,placeholder}) {
  const numeric=type==='number';
  return <label>{label}<input type={type} value={value??''} maxLength={type==='url'?2000:160}
-   min={numeric?0:type==='date'?'2026-01-01':undefined} max={max} step={numeric?(whole?1:'.01'):undefined}
+   min={numeric?0:undefined} max={max} step={numeric?(whole?1:'.01'):undefined}
    placeholder={placeholder|| (numeric?'Unknown':'')} onChange={e=>change(numeric?fieldNumber(e.target.value):e.target.value)}/></label>;
 }
 const Tick=({label,value,change})=><label className="check"><input type="checkbox" checked={!!value} onChange={e=>change(e.target.checked)}/>{label}</label>;
@@ -87,7 +90,7 @@ export function Lab({id,close}){
  useEffect(()=>{
   let live=true;
   api('product?id='+encodeURIComponent(id)).then(x=>{
-   if(live){setP(x);setS(x.study||freshStudy(x,status.rates.MAD))}
+   if(live){setP(x);setS(x.study||freshStudy(x,status.rates.MAD,status.settings))}
   }).catch(e=>{if(live)err(e.message)});
   return()=>{live=false};
  },[id]);
@@ -104,11 +107,11 @@ export function Lab({id,close}){
  const change=(k,v)=>set({[k]:v});
  const put=(name,k,v)=>change(name,{...s[name],[k]:v});
  const result=assess(id,s,today),f=result.forecast;
- const save=async()=>{
+ const save=async(markWinner=false)=>{
   lock(true);err('');
   try{
-   const r=await api('study',{method:'PUT',body:{id,revision:p.study_rev,study:s}});
-   setP({...p,...r});edit(false);refresh();say('Study saved · '+statuses[r.result.status]);
+   const r=await api('study',{method:'PUT',body:{id,revision:p.study_rev,study:s,markWinner}});
+   setP({...p,...r});edit(false);refresh();say('Study saved · '+r.stage+' · '+statuses[r.result.status]);
   }catch(e){err(e.message)} finally{lock(false)}
  };
  const download=()=>{
@@ -117,6 +120,7 @@ export function Lab({id,close}){
  };
  const ctx={id,p,s,change,put,set,today,result};
  return <Dialog close={exit} label="Morocco Lab" className="drawer lab">
+  <datalist id="maCities">{[...new Set([...routes.map(r=>r.city),'Salé','Temara','Mohammedia','Laâyoune'])].map(x=><option key={x} value={x}/>)}</datalist>
   <div className="labTitle"><div className="micro"><Photo src={p.images[0]} alt="" w={160}/></div><div><p className="eyebrow">Morocco Lab · {s.city}</p><h2>{p.title}</h2></div></div>
   <div className="labSummary">{[['Base / request',f?.net],['Downside / request',f?.down],['Break-even ads',f?.limit]].map(([label,value])=><div key={label}><span>{label}</span><strong className={moneyClass(value)}>{mad(value)}</strong></div>)}</div>
   <div className="notice" aria-live="polite"><Flag code={result.status}/>{action(result)}</div>
@@ -126,10 +130,12 @@ export function Lab({id,close}){
    {tab!==3&&<button className="outline next" onClick={()=>select(tab+1)}>{tabs[tab+1]} <ArrowRight size={14}/></button>}
   </fieldset>
   <div className="saveBar">
+   {p.stage!=='winner'&&result.status==='VALIDATED_FOR_ROUTE'&&<button className="btn" disabled={busy} onClick={()=>save(true)}>Save and mark winner</button>}
+   {p.stage==='winner'&&result.status!=='VALIDATED_FOR_ROUTE'&&<b>Check prices again</b>}
    {error&&<p className="err" role="alert">{error}</p>}
    <div className="row"><button className="outline" onClick={download}><Download size={15}/> Export</button>
     <span className="muted small">{dirty?'Unsaved changes':p.study?'Saved':'Draft'}</span>
-    <button className="btn" disabled={busy} onClick={save}><Save size={16}/>{busy?'Saving…':'Save study'}</button></div>
+    <button className="btn" disabled={busy} onClick={()=>save()}><Save size={16}/>{busy?'Saving…':'Save study'}</button></div>
   </div>
  </Dialog>;
 }
@@ -141,10 +147,10 @@ function Economics({id,s,put,set,change,result}){
   <h3>Offer & route</h3>
   <p className="muted">All amounts in DH. Prefilled costs and conversion rates are assumptions. Check your actual quotes before spending.</p>
   <div className="labGrid">
-   <Select label="Destination" value={s.city} values={routes.map(r=>r.city)} onChange={v=>change('city',v)}/>
+   <City value={s.city} onChange={city=>set({city,quote:null,carrier:routes.some(r=>r.city===city)?s.carrier:'custom'})}/>
    <Select label="Carrier" value={s.carrier} values={[['moovia','Moovia · from Casa'],['livo','Livo · destination'],['custom','My own quote']]} onChange={v=>set({carrier:v,quote:null,origin:v==='moovia'?'Casablanca':s.origin})}/>
    {s.carrier==='custom'?<Field label="Delivery fee" value={s.quote} change={v=>set({quote:v,checks:{...s.checks,route:false,carrierDate:''}})}/>:<label>Delivery fee<input disabled value={mad(ship)}/></label>}
-   <Select label="Origin" value={s.origin} values={s.carrier==='moovia'?['Casablanca']:routes.map(r=>r.city)} onChange={v=>change('origin',v)}/>
+    {s.carrier==='custom'?<City label="Origin" value={s.origin} onChange={v=>change('origin',v)}/>:<Select label="Origin" value={s.origin} values={s.carrier==='moovia'?['Casablanca']:routes.map(r=>r.city)} onChange={v=>change('origin',v)}/>}
    <Select label="Channel" value={s.channel} values={['Instagram','TikTok','Facebook','WhatsApp','Storefront','Other']} onChange={v=>change('channel',v)}/>
    <Select label="Audience" value={s.audience} values={['Women 25–34','Women 18–24','Women 35+','All adults']} onChange={v=>change('audience',v)}/>
   </div>
@@ -250,7 +256,7 @@ function Rows({kind,s,change,today}){
     <Field type="text" label="Seller" value={r.sellerGroup} change={v=>put('sellerGroup',v)}/>
     <Field type="date" label="Observed" value={r.date} max={today} change={v=>put('date',v)}/>
     {ads?<Select label="Network" value={r.network} values={['Meta','TikTok','Other']} onChange={v=>put('network',v)}/>:
-     <Select label="Destination" value={r.city} values={routes.map(t=>t.city)} onChange={v=>put('city',v)}/>}
+     <City value={r.city} onChange={v=>put('city',v)}/>}
     {ads?<Field label="Ad ID" type="text" value={r.adId} change={v=>put('adId',v)}/>:
      <><Field label="Item price" value={r.item} change={v=>put('item',v)}/><Field label="Home delivery" value={r.home} change={v=>put('home',v)}/></>}
     <Field type="url" label="Source link" value={r.url} placeholder="https://" change={v=>put('url',v)}/>
