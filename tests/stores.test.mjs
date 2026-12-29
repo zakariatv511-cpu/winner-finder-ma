@@ -106,3 +106,26 @@ test('LadySecret gets ranked sleepwear as well as new arrivals and skips sold ou
  const wrong=v(1);wrong.product.url='https://wrong.ma/product/1';
  assert.equal(parseCollection(html([wrong]),'https://example.ma/').length,0);
 });
+test('at most one eligible detail is read and a missing or wrong stock response is never trusted',async()=>{
+ const check=async(options={})=>{
+  let lookups=0;
+  const stream=[['collection_viewed',{collection:{productVariants:['Pyjama Homme','Pyjama Femme','Ensemble'].map((title,i)=>({
+    product:{title,id:i+1,url:'/products/item'+i},image:{src:'/photo'},price:{amount:260,currencyCode:'MAD'}
+  }))}}]];
+  const {best}=await collect({domain:'details.ma',handle:'best-sellers'},async url=>{
+   if(url.endsWith('/robots.txt'))return ok(options.rules||'');
+   if(url.endsWith('/collections/best-sellers'))return {...ok('x='+JSON.stringify(JSON.stringify(stream))),url};
+   if(url.endsWith('.js')){
+    lookups++;assert.match(url,/item1.js$/);
+    return ok(JSON.stringify({id:options.id??2,available:false,variants:[{weight:275},{weight:280}],images:['//test.ma/a','//test.ma/b']}));
+   }
+   return {ok:false,status:404};
+  },noWait,{min:149,max:399});
+  assert.equal(lookups,options.rules?0:1);
+  return best[1];
+ };
+ const item=await check();
+ assert.deepEqual([item.available,item.weight_g,item.images.length,item.variants_count],[false,280,2,2]);
+ assert.equal((await check({id:99})).available,undefined);
+ assert.equal((await check({rules:'User-agent: *\nDisallow: /products/'})).available,undefined);
+});
