@@ -88,6 +88,7 @@ test('the Woo feed keeps the original rank, photos, categories and options of it
  const p={id:4,name:'Luna',categories:[{name:'Brand'},{name:'Sacs à main'}],permalink:'https://demo.ma/product/4',prices:{price:'21900',currency_code:'MAD',currency_minor_unit:2},variations:[1,2],images:[{src:'https://demo.ma/a'},{src:'https://demo.ma/b'}]};
  const items=woo(JSON.stringify([{...p,id:1,is_in_stock:false},{...p,id:2,is_purchasable:false},p,p]),'demo.ma');
  assert.equal(items.length,1);
+ assert.equal(items[0].available,undefined);
  assert.deepEqual([items[0].position,items[0].images.length,items[0].variants_count,classify(p.name,items[0].type).category],[3,2,2,'Bags']);
 });
 test('LadySecret gets ranked sleepwear as well as new arrivals and skips sold out products',async()=>{

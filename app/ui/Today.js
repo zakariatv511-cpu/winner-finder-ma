@@ -23,9 +23,10 @@ export default function Today(){
    <details className="pickHelp"><summary>How we choose and price ideas</summary>
      <p>We check items in each store’s first 25 best sellers, priced in dirhams and seen within 48 hours. We use your price range and skip restricted keywords, failed profit checks and repeated product types. New arrivals stay in Discover until ranked.</p>
      <p>We take one idea per category first, then a second if it qualifies. Each shop gets two places at most. We favour repeated rankings, similar items at multiple Moroccan shops and room to pay suppliers at a lower delivery rate. Store rank alone cannot prove sales. Confirm stock unless the shop reported it.</p>
+     <p>Without a supplier quote, we require room for at least 15% of the sale price at the lower delivery rate. This is a screening rule. {counts?.tight||0} tight budgets stayed in Discover. A confirmed cost that fits can qualify.</p>
      <p>Supplier limits leave {mad(goal)} per parcel sent before ads at {rate}% paid deliveries. The lower limit assumes ten percentage points fewer paid deliveries. Allow extra room for packing and ads. Confirm the supplier price and delivery terms before buying.</p>
    </details>
-   <p>{job?.finished?'Last refresh attempt · '+new Date(job.finished).toLocaleString()+' · '+(job.success??0)+' of '+job.total+' shops read':job?.running?'Refreshing…':'Saved examples · Refresh to check current prices'}</p>
+   <p>{job?.finished?'Last refresh attempt · '+new Date(job.finished).toLocaleString()+' · '+(job.success??0)+' of '+job.total+' shops read · '+job.found+' listings':job?.running?'Refreshing…':'Saved examples · Refresh to check current prices'}</p>
    {!!job?.discovered?.length&&<p>New shops checked · {job.discovered.join(', ')}</p>}
    {job?.error&&<p role="alert">{job.error}</p>}
    {!!problems.length&&<details><summary>{problems.length} shops with skipped pages or errors</summary>

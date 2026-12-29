@@ -56,15 +56,19 @@ test('MAD goals and shipping remain stable when exchange rates move, without res
  assert.equal(atLocalPrice({price:31},fx).price,31);
 });
 test('avoid men-only items and keep unisex options',()=>{
+ assert.equal(rank([make(1,'Chaussettes',{url:'https://shop1.ma/products/lot-pour-hommes'})]).length,0);
  for(const title of ['Pyjama Homme','Sac garçon','Bracelet pour hommes','Sac رجالي','Men’s bracelet'])
    assert.equal(rank([make(1,title)]).length,0,title);
  for(const title of ['Sac pour filles','Sac homme femme','Pyjama unisexe','Bracelet women'])
    assert.equal(rank([make(1,title)]).length,1,title);
 });
-test('favour usable supplier limits and disclose very small ones',()=>{
+test('a narrow supplier budget needs a real price that fits the lower delivery scenario',()=>{
  const list=rank([make(1,'Mascara',{price_mad:179}),make(2,'Sac',{price_mad:279})]);
  assert.equal(list[0].id,'2');
- assert.ok(list[1].flags.includes('Little room for supplier costs'));
+ assert.equal(list.length,1);
+ assert.equal(rank([make(1,'Mascara',{price_mad:179,cost:.6})]).length,1);
+ assert.equal(rank([make(1,'Mascara',{price_mad:179,cost:0})]).length,0);
+ assert.equal(rank([make(1,'Mascara',{price_mad:179,cost:.7})]).length,0);
 });
 test('a failed store cannot provide corroboration and a negative stock check rules out a pick',()=>{
  const job={finished:Date.now(),started:Date.now()-5000,success:1,results:[{domain:'shop2.ma',status:'ok',ranked:true,stock:[{id:'2',available:true}]}]};
