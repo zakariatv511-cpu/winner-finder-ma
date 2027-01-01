@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {api,useApp} from './lib';
+import Suppliers from './Suppliers';
 import {Photo} from './Card';
 import {mad} from '../../lib/market';
 
@@ -38,14 +39,15 @@ export default function Today(){
       {rows.map(x=><button key={x.id} onClick={()=>open(x.id)}>{x.title} · {x.from??'–'} → {x.to??'–'}</button>)}</details>;
    })}</div>
    {!top.length&&<p>No recent products passed all filters. Check shop results and your price range.</p>}
+   {!!top.length&&data.sourcing&&<Suppliers data={data} key={job?.id}/>}
    <div className="pickList">{top.map((x,i)=><button className="pick" key={x.id} onClick={()=>open(x.id)}>
      <Photo src={x.image} alt={x.title} w={360} eager={i<3}/>
      <span className="pickCategory">#{i+1} · {x.category}</span>
      <small>{x.store} · Evidence {x.score}/100</small>
-     <b>{x.title}</b><span>{mad(x.price)}</span><strong>Supplier max {mad(x.cap)}<br/>At {x.lower}% paid · {mad(x.stress)}</strong>
+     <b>{x.title}</b><span>{mad(x.price)}</span><strong>Before ads · max {mad(x.cap)}<br/>At {x.lower}% paid · {mad(x.stress)}</strong>
      {x.reasons.map(reason=><span key={reason}>{reason}</span>)}
      <small>{x.passed} checks passed · {x.unknown} unknown</small>
-     {!!x.flags?.length&&<span className="pickFlags">{x.flags.join(' · ')}</span>}
+     {!!x.flags?.length&&<span className="pickFlags">{x.flags.map(f=>f==='Supplier quote missing'?'Exact quote missing':f).join(' · ')}</span>}
      <small>Seen {new Date(x.seen).toLocaleDateString('en-GB')}</small>
    </button>)}</div>
  </section>;
