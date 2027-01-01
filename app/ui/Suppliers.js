@@ -35,7 +35,7 @@ function SupplierRow({p,i,model}){
  if(custom.cost==null&&p.savedUnit)custom.cost=p.savedUnit;
  const est=scenario(p,model,custom);
  const manual=custom.cost!=null;
- const status=!est?(manual||lot?'Check inputs':'Need a quote'):est.net<=0?'Loss risk':est.down<=0?'Risk if costs rise':'Positive estimate';
+ const status=!est?(manual||lot?'Check inputs':'Need a quote'):est.net<=0?'Estimated loss':est.down<=0?'Loss in downside case':'Positive estimate';
  const name=src?.parts.map(x=>x.name).join(' + ');
  const change=k=>v=>setForm(prev=>({...prev,[k]:v}));
  const stock=src?.parts[0];
@@ -77,11 +77,14 @@ function SupplierRow({p,i,model}){
      <p>Row edits are temporary.{p.savedUnit?' Using your saved cost unless overridden.':''} {manual?'Your landed cost replaces supplier cost and freight.':'Landed cost includes freight and any leftover stock.'}</p>
      {est?.belowFloor&&<p className="supWarning">Freight is below the supplier’s published starting fee.</p>}
      {est&&<>
+       {est.comparison!=null?<p>Discounted shop price {mad(est.reference)}. One sample of each item plus starting delivery costs <b>{mad(est.comparison)}</b>. {est.limited?'We used this lower price for the forecast.':''}</p>:!manual&&<p className="supWarning">No public sample comparison. The shop price may be high for this alternative.</p>}
+       {est.above&&<p className="supWarning">Your test price is above the public sample price with starting delivery. Check that buyers will pay the difference.</p>}
        <p>Landed cost <b>{mad(est.unit)}</b> per unit. Break-even sale price <b>{amount(est.breakEven)}</b>.</p>
        <dl className="supLedger">
         {[['Receipts after refunds',est.receipts],['Sold or damaged stock',-est.stock],['Delivery and returns',-est.courier],['Packing and handling',-est.overhead],['Ads',-est.ads],['Estimated net / request',est.net]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{mad(v)}</dd></div>)}
        </dl>
        <p>{est.beforeAds>0?'Break-even ad cost '+mad(est.beforeAds)+' per request.':'Loses money even before ads.'} {est.kept}% of requests end in a kept sale.</p>
+       {est.stressAds!=null&&<p>{est.stressAds>0?'To break even in the downside case, keep base ads at or below '+mad(est.stressAds)+' per request, before the 20% increase.':'The downside case has no room for ad spend.'}</p>}
      </>}
      <Actual actual={p.actual}/>
      <button className="link" onClick={()=>lab(p.id)}>Open Morocco Lab for actual costs</button>
@@ -106,8 +109,9 @@ export default function Suppliers({data}){
   }catch(e){say(e.message,true)}finally{wait(false)}
  };
  return <section className="supply" aria-label="Suppliers and profit">
-   <div className="supHeader"><h3>Suppliers &amp; profit</h3><b>{priced} / {top.length} priced</b></div>
+   <div className="supHeader"><h3>Suppliers &amp; profit</h3><b>{priced} / {top.length} alternatives priced</b></div>
    <p>Wholesale alternatives, checked by product type. These are estimates per valid order request, including failed deliveries. Open a row for supplier links and actual results.</p>
+   <p>For alternatives, we test the lower of the discounted shop price and the public sample price with starting delivery, when available. Open a row to try your own delivered price.</p>
    <p>{sourcing.checkedAt&&'Checked '+new Date(sourcing.checkedAt).toLocaleString('en-GB')+' · '}All amounts in DH. Public prices expire after 24 hours.</p>
    {sourcing.message&&<p role="status" className="supWarning">{sourcing.message}</p>}
    {sourcing.issues.map((issue,i)=><p className="supWarning" key={i}>{issue}</p>)}

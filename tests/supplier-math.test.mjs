@@ -46,3 +46,21 @@ test('actuals use only settled, matching, non-overlapping batches and count setu
  b.id='1';assert.equal(read(),null);
  s.city='Temara';s.batches=[first];assert.equal(read(),null);
 });
+test('compare a complete kit with buying one of each sample plus a single delivery fee',()=>{
+ const items=parts.map((p,i)=>({...p,sample:[59,69,59][i],freightFloor:50}));
+ const p={price:389,sourcing:{lot:lot(items)}};
+ const z=scenario(p,model);
+ assert.deepEqual([z.reference,z.comparison,z.price,z.limited,z.cash],[311.2,237,237,true,2162.5]);
+ assert.deepEqual([z.net,z.down],[13.94,-3.47]);
+ assert.ok(simulate(z.price,z.unit,{...model,ads:z.stressAds}).down>=0);
+ assert.ok(simulate(z.price,z.unit,{...model,ads:z.stressAds+.02}).down<0);
+ const trial=scenario(p,model,{price:269});
+ assert.deepEqual([trial.price,trial.above,trial.limited],[269,true,false]);
+ assert.equal(scenario(p,model,{cost:60}).price,311.2);
+ assert.equal(scenario({...p,price:199},model).price,159.2);
+ for(const missing of ['sample','freightFloor']){
+   const partial=lot([{...items[0],[missing]:null},...items.slice(1)]);
+   const check=scenario({...p,sourcing:{lot:partial}},model);
+   assert.deepEqual([check.price,check.comparison,check.limited],[311.2,null,false]);
+ }
+});
