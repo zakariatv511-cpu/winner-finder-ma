@@ -1,7 +1,7 @@
 import {enqueue} from '../../../lib/dispatch.js';
 import {cloud,netlify} from '../../../lib/hosting.js';
 import {after} from 'next/server';
-import {begin,execute,progress,picks} from '../../../lib/refresh.js';
+import {begin,execute,progress,picks,saveModel} from '../../../lib/refresh.js';
 import { prepare,saveStudy,brief } from '../../../lib/workspace.js';
 import { searchKinds,asOf,assess } from '../../../lib/market.js';
 import { q, setSetting } from '../../../lib/db.js';
@@ -43,6 +43,7 @@ const ROUTES = {
   'POST refresh':()=>launch('manual'),
   'GET progress':()=>progress(),
   'GET today':()=>picks(),
+  'PUT supplier-model':(_,b)=>saveModel(b),
   'PUT study':(_,b)=>saveStudy(b),
   'GET brief':()=>brief(),
   'GET alternatives':async(req)=>{

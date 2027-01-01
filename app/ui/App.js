@@ -95,7 +95,7 @@ export default function App() {
           {!scan && <button className="btn" onClick={startScan}><ScanLine size={17}/>Refresh</button>}
         </div>
       </header>
-      {scan && <div className="scanbar" role="status"><span className="pulse" aria-hidden="true" /><p><b>Refreshing · {scan.results.length} / {scan.total} stores</b><span>{scan.found} listings · You can close this page.</span></p></div>}
+      {scan && <div className="scanbar" role="status"><span className="pulse" aria-hidden="true" /><p><b>{scan.suppliers?'Checking suppliers · '+scan.suppliers.done+' / '+scan.suppliers.total:'Refreshing · '+scan.results.length+' / '+scan.total+' stores'}</b><span>{scan.found} listings · You can close this page.</span></p></div>}
       <main className="page">
         {tab === 'discover' && <Discover />}{tab==='lab' && <Desk/>}{tab === 'pipeline' && <Pipeline />}{tab === 'stores' && <Stores />}{tab === 'settings' && <Settings />}
       </main>

@@ -183,3 +183,43 @@ test('the listed position and available variation data survive a second import',
  const row=await get('woo');
  assert.deepEqual([row.rank,row.images,row.variants_count],[7,p.images,4]);
 });
+test('cron and manual sourcing bind only to the new shortlist by product id, keep user data and expire prices',async()=>{
+ const {begin,execute,picks,saveModel}=await import('../lib/refresh.js');
+ await setSetting('refresh-v2',{running:false}); // isolate this test from the claimed dispatch job
+ const {getSetting}=await import('../lib/db.js');
+ const {defaultModel}=await import('../lib/supplier-math.js');
+ const domain='colourpop.com',id=domain+':50';
+ const model={...defaultModel({shippingCost:3.5,deliveryRate:65},10),paid:60,ads:12.75};
+ await saveModel(model);
+ await assert.rejects(saveModel({...model,paid:123}),/percentages/);
+ const scan=async name=>{
+  if(name!==domain)return {domain:name,status:'waiting'};
+  await saveList(store,[{...item('50','Sac à main'),price:300}]);
+  return {domain,status:'ok',ranked:true,found:1};
+ };
+ let runs=0;
+ const source=async(top,{progress})=>{
+   assert.equal(top[0]?.id,id);
+   runs++;
+   await progress(1,1);
+   return {checkedAt:Date.now(),lines:top.map(({id,kind,title})=>({id,kind,title,lot:{bulk:runs*100,kits:5}})),issues:[]};
+ };
+ await execute(await begin('cron'),scan,source);
+ const first=await picks();
+ assert.equal(first.top[0].sourcing.lot.bulk,100);assert.equal(first.sourcing.model.ads,12.75);
+ assert.equal(first.top[0].actual,null);
+ await q("UPDATE products SET stage='testing',notes='keep',cost=1 WHERE id=$1",[id]);
+ const job=await execute(await begin(),scan,source);
+ assert.equal((await picks()).top[0].sourcing.lot.bulk,200);
+ assert.equal((await get('50')).notes,'keep');assert.equal((await get('50')).cost,1);assert.equal((await get('50')).stage,'testing');
+ const key='supplier-scan:'+job.id;
+ const entry=await getSetting(key);
+ await setSetting(key,{...entry,checkedAt:Date.now()-86400001});
+ assert.equal((await picks()).top[0].sourcing,null);
+ assert.equal((await getSetting('supplier-scan:'+first.job.id)).lines[0].lot.bulk,100);
+ await execute(await begin(),scan,async()=>{throw Error('timeout')});
+ const failed=await picks();
+ assert.equal(failed.job.success,1);assert.equal(failed.top[0].sourcing,null);
+ assert.match(failed.sourcing.message,/interrupted/);
+ await saveModel({reset:true});assert.equal((await picks()).sourcing.model.ads,18);
+});
